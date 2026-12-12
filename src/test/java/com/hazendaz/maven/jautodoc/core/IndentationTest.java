@@ -455,6 +455,118 @@ class IndentationTest {
         }
     }
 
+    @Test
+    void switchGroupsIndentLocalAndNestedDeclarations() throws Exception {
+        final var source = """
+                class Example {
+                    void statement(int value) {
+                        switch (new Object() {
+                            int selector;
+                        }.hashCode() + value) {
+                            case 0:
+                                class StatementLocal {
+                                    int statementValue;
+                                    class StatementNested {
+                                        int nestedValue;
+                                    }
+                                }
+                                break;
+                            case 1: {
+                                class BlockLocal {
+                                    int blockValue;
+                                }
+                                break;
+                            }
+                            case 2:
+                                int count = 0;
+                                {
+                                    class NestedBlock {
+                                        int nestedBlockValue;
+                                    }
+                                }
+                                break;
+                            case 3:
+                                {
+                                    class NextLineBlock {
+                                        int nextLineValue;
+                                    }
+                                }
+                                break;
+                            default:
+                                break;
+                        }
+                    }
+                    int expression(int value) {
+                        return switch (value) {
+                            case 0:
+                                class ExpressionLocal {
+                                    int expressionValue;
+                                    class ExpressionNested {
+                                        void nestedMethod() {}
+                                    }
+                                }
+                                yield 1;
+                            default:
+                                yield 0;
+                        };
+                    }
+                    void rule(int value) {
+                        switch (value) {
+                            case 0 -> {
+                                class RuleLocal {
+                                    int ruleValue;
+                                }
+                            }
+                            case 1 -> System.out.println(new Object() {
+                                int arrowValue;
+                            });
+                            default -> {}
+                        }
+                    }
+                }
+                """;
+        for (final var unit : new String[] { "    ", "  ", "\t" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation("\t".equals(unit) ? "tabs" : "spaces");
+            config.setIndentationSize("  ".equals(unit) ? 2 : 4);
+            config.setGenerateImplicitConstructors(true);
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+            assertComment(result, unit, 3, "The selector.");
+            assertComment(result, unit, 4, "The Class StatementLocal.");
+            assertComment(result, unit, 5, "The statement value.");
+            assertComment(result, unit, 5, "The Class StatementNested.");
+            assertComment(result, unit, 6, "The nested value.");
+            assertComment(result, unit, 4, "The Class BlockLocal.");
+            assertComment(result, unit, 5, "The block value.");
+            assertComment(result, unit, 5, "The Class NestedBlock.");
+            assertComment(result, unit, 6, "The nested block value.");
+            assertComment(result, unit, 5, "The Class NextLineBlock.");
+            assertComment(result, unit, 6, "The next line value.");
+            assertComment(result, unit, 4, "The Class ExpressionLocal.");
+            assertComment(result, unit, 5, "The expression value.");
+            assertComment(result, unit, 5, "The Class ExpressionNested.");
+            assertComment(result, unit, 6, "Nested method.");
+            assertComment(result, unit, 4, "The Class RuleLocal.");
+            assertComment(result, unit, 5, "The rule value.");
+            assertComment(result, unit, 4, "The arrow value.");
+            assertConstructor(result, unit, 5, "StatementLocal", "statement local");
+            assertConstructor(result, unit, 6, "StatementNested", "statement nested");
+            assertConstructor(result, unit, 5, "BlockLocal", "block local");
+            assertConstructor(result, unit, 6, "NestedBlock", "nested block");
+            assertConstructor(result, unit, 6, "NextLineBlock", "next line block");
+            assertConstructor(result, unit, 5, "ExpressionLocal", "expression local");
+            assertConstructor(result, unit, 6, "ExpressionNested", "expression nested");
+            assertConstructor(result, unit, 5, "RuleLocal", "rule local");
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Example.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
     private static void assertComment(final String source, final String unit, final int level, final String text) {
         final var indent = unit.repeat(level);
         final var multiline = "\n" + indent + "/**\n" + indent + " * " + text + "\n" + indent + " */";

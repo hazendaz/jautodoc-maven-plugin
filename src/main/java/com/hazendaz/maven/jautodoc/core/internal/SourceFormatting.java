@@ -8,6 +8,7 @@ package com.hazendaz.maven.jautodoc.core.internal;
 
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.core.JavaCore;
@@ -15,10 +16,14 @@ import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
 import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.Block;
+import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.DoStatement;
 import org.eclipse.jdt.core.dom.EnhancedForStatement;
 import org.eclipse.jdt.core.dom.ForStatement;
 import org.eclipse.jdt.core.dom.IfStatement;
+import org.eclipse.jdt.core.dom.SwitchCase;
+import org.eclipse.jdt.core.dom.SwitchExpression;
+import org.eclipse.jdt.core.dom.SwitchStatement;
 import org.eclipse.jdt.core.dom.WhileStatement;
 import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 
@@ -40,9 +45,35 @@ public final class SourceFormatting {
                     || SourceFormatting.isUnbracedBody(parent, child)) {
                 level++;
             }
+            level += SourceFormatting.switchIndent(parent, child);
         }
         return ("tabs".equals(this.config.getIndentation()) ? "\t" : " ".repeat(this.config.getIndentationSize()))
                 .repeat(level);
+    }
+
+    private static int switchIndent(final ASTNode parent, final ASTNode child) {
+        final List<?> statements;
+        if (parent instanceof SwitchStatement statement
+                && child.getLocationInParent() == SwitchStatement.STATEMENTS_PROPERTY) {
+            statements = statement.statements();
+        } else if (parent instanceof SwitchExpression expression
+                && child.getLocationInParent() == SwitchExpression.STATEMENTS_PROPERTY) {
+            statements = expression.statements();
+        } else {
+            return 0;
+        }
+        final var index = statements.indexOf(child);
+        for (var i = index - 1; i >= 0; i--) {
+            if (statements.get(i) instanceof SwitchCase label) {
+                // A case block or rule starts at the label level; colon-group statements are one level deeper.
+                final var sameLineBlock = child instanceof Block && i == index - 1
+                        && parent.getRoot() instanceof CompilationUnit unit
+                        && unit.getLineNumber(label.getStartPosition() + label.getLength() - 1) == unit
+                                .getLineNumber(child.getStartPosition());
+                return label.isSwitchLabeledRule() || sameLineBlock ? 1 : 2;
+            }
+        }
+        return 0;
     }
 
     private static boolean isUnbracedBody(final ASTNode parent, final ASTNode child) {
