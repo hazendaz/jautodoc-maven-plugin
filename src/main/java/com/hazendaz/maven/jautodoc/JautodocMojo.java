@@ -48,7 +48,7 @@ public class JautodocMojo extends AbstractMojo {
      * The mode to use: 'complete' - Complete existing Javadoc, 'keep' - Keep existing Javadoc, 'replace' - Replace
      * existing Javadoc.
      */
-    @Parameter(property = "mode")
+    @Parameter(defaultValue = "complete", property = "mode")
     private String mode;
 
     /** Comment public members. */
