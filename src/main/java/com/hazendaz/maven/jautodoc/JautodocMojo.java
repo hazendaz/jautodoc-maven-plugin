@@ -115,6 +115,20 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "false", property = "useEclipseFormatter")
     private boolean useEclipseFormatter;
 
+    /**
+     * Indentation for generated source: {@code spaces} or {@code tabs}. For example,
+     * {@code <indentation>spaces</indentation>} or {@code <indentation>tabs</indentation>}.
+     */
+    @Parameter(defaultValue = "spaces", property = "indentation")
+    private String indentation = "spaces";
+
+    /**
+     * Number of spaces per indentation level when indentation is {@code spaces}; must be positive. For example,
+     * {@code <indentationSize>2</indentationSize>}.
+     */
+    @Parameter(defaultValue = "4", property = "indentationSize")
+    private int indentationSize = 4;
+
     /** [G,S]etter from field comment. */
     @Parameter(defaultValue = "false", property = "getterSetterFromField")
     private boolean getterSetterFromField;
@@ -151,6 +165,13 @@ public class JautodocMojo extends AbstractMojo {
             return;
         }
 
+        final JautodocConfiguration configuration;
+        try {
+            configuration = this.loadConfiguration();
+        } catch (final IllegalArgumentException e) {
+            throw new MojoFailureException("Invalid Jautodoc configuration: " + e.getMessage(), e);
+        }
+
         final var startClock = System.currentTimeMillis();
 
         final List<File> files = new ArrayList<>();
@@ -164,7 +185,6 @@ public class JautodocMojo extends AbstractMojo {
 
         if (numberOfFiles > 0) {
             try {
-                final var configuration = this.loadConfiguration();
                 final var engine = new StandaloneJautodocEngine(configuration);
                 final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
 
@@ -212,6 +232,8 @@ public class JautodocMojo extends AbstractMojo {
         configuration.setVisibilityProtected(this.commentProtected);
         configuration.setVisibilityPublic(this.commentPublic);
         configuration.setHeaderOnly(this.headerOnly);
+        configuration.setIndentation(this.indentation);
+        configuration.setIndentationSize(this.indentationSize);
         configuration.setMode(JautodocMode.fromString(this.mode));
         return configuration;
     }

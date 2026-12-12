@@ -8,10 +8,12 @@ package com.hazendaz.maven.jautodoc.core;
 
 import com.hazendaz.maven.jautodoc.core.internal.HeaderProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
+import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -142,13 +144,14 @@ public final class StandaloneJautodocEngine {
      *
      * @return the string
      */
-    @SuppressWarnings({ "rawtypes" })
     private String format(final String source) {
-        final Map options = Map.of("org.eclipse.jdt.core.compiler.source", "21",
-                "org.eclipse.jdt.core.compiler.compliance", "21",
-                "org.eclipse.jdt.core.compiler.codegen.targetPlatform", "21");
+        final Map<String, String> options = new HashMap<>(
+                Map.of("org.eclipse.jdt.core.compiler.source", "21", "org.eclipse.jdt.core.compiler.compliance", "21",
+                        "org.eclipse.jdt.core.compiler.codegen.targetPlatform", "21"));
+        new SourceFormatting(this.config).configure(options);
         final var formatter = ToolFactory.createCodeFormatter(options);
-        final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT, source, 0, source.length(), 0, null);
+        final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT, source, 0, source.length(), 0,
+                SourceFormatting.lineSeparator(source));
         if (edit == null) {
             return source;
         }

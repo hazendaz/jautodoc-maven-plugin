@@ -43,6 +43,27 @@ are skipped with a warning if JDT detects an invalid implicit superclass call or
 sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
 otherwise eligible subclasses may be skipped.
 
+Generated Javadoc and constructors use `indentation` (`spaces` or `tabs`, default `spaces`) and
+`indentationSize` (positive number of spaces per level, default `4`). Existing source indentation is not
+rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are preserved.
+
+For two-space indentation:
+
+```xml
+<configuration>
+    <indentation>spaces</indentation>
+    <indentationSize>2</indentationSize>
+</configuration>
+```
+
+For tabs:
+
+```xml
+<configuration>
+    <indentation>tabs</indentation>
+</configuration>
+```
+
 This project is a work in progress based off jautodoc using public eclipse api's.  Parts of code needed rewritten due to jautodoc not being in central and hard requirement on eclipse workspace.  This project does not require the eclipse workspace.
 
 This is under beta until parity between the eclipse plugin and this plugin can be reached.

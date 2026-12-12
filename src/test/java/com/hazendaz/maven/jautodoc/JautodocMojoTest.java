@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
 import org.apache.maven.api.plugin.testing.MojoTest;
+import org.apache.maven.plugin.MojoFailureException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,6 +106,51 @@ class JautodocMojoTest {
         Assertions.assertTrue(first.contains("public Example()"));
         mojo.execute();
         Assertions.assertEquals(first, Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "indentation", value = "tabs")
+    @MojoParameter(name = "indentationSize", value = "2")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void indentationOptionsArePassedToEngine(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "public class Example {\n    int value;\n}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        final var result = Files.readString(file);
+        Assertions.assertTrue(result.contains("\tpublic Example()"), result);
+        Assertions.assertTrue(result.contains("\t/** The value. */"), result);
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "indentation", value = "invalid")
+    void invalidIndentationFailsEvenWithNoSources(final JautodocMojo mojo) throws Exception {
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+        Assertions.assertTrue(error.getMessage().contains("indentation"), error.getMessage());
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "indentation", value = "spaces")
+    @MojoParameter(name = "indentationSize", value = "2")
+    void spacesSizeIsPassedToEngine(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example {\n    int value;\n}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertTrue(Files.readString(file).contains("\n  /** The value. */\n    int value;"));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "indentationSize", value = "0")
+    void invalidIndentationSizeFails(final JautodocMojo mojo) throws Exception {
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+        Assertions.assertTrue(error.getMessage().contains("indentationSize"), error.getMessage());
     }
 
     /**
