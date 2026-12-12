@@ -400,6 +400,203 @@ public class StandaloneJautodocEngineTest {
     // COMPLETE mode – adds missing tags
     // =========================================================================
 
+    @Test
+    void completeMode_annotatedPackagePrivateClass() {
+        final var source = "@MojoTest\nclass HelpMojoTest {\n\n}\n";
+        final var expected = "/**\n * The Class HelpMojoTest.\n */\n" + source;
+        Assertions.assertEquals(expected,
+                new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source));
+    }
+
+    @Test
+    void completeMode_formatsCompletedJavadoc() {
+        final var source = """
+                class Example {
+                    /**
+                     * Help mojo lists available goals.
+                     */
+                    int help(String mojo) throws Exception { return 0; }
+                }
+                """;
+        final var expected = """
+                /**
+                 * The Class Example.
+                 */
+                class Example {
+                    /**
+                     * Help mojo lists available goals.
+                     *
+                     * @param mojo the mojo
+                     * @return the int
+                     * @throws Exception the exception
+                     */
+                    int help(String mojo) throws Exception { return 0; }
+                }
+                """;
+        Assertions.assertEquals(expected,
+                new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source));
+    }
+
+    @Test
+    void completeMode_documentsMembersAndNestedAbstractClasses() {
+        final var source = """
+                @MojoTest
+                abstract class HelpMojoTest {
+                    int count;
+                    HelpMojoTest(String name) throws Exception {}
+                    abstract int run(String name) throws Exception;
+                    class Nested {}
+                }
+                """;
+        final var expected = """
+                /**
+                 * The Class HelpMojoTest.
+                 */
+                @MojoTest
+                abstract class HelpMojoTest {
+                    /**
+                     * The count.
+                     */
+                    int count;
+                    /**
+                     * Instantiates a new help mojo test.
+                     *
+                     * @param name the name
+                     * @throws Exception the exception
+                     */
+                    HelpMojoTest(String name) throws Exception {}
+                    /**
+                     * Run.
+                     *
+                     * @param name the name
+                     * @return the int
+                     * @throws Exception the exception
+                     */
+                    abstract int run(String name) throws Exception;
+                    /**
+                     * The Class Nested.
+                     */
+                    class Nested {}
+                }
+                """;
+        final var config = new JautodocConfiguration();
+        config.setSingleLineComment(false);
+        final var engine = new StandaloneJautodocEngine(config);
+        Assertions.assertEquals(expected, engine.processSource(source));
+        Assertions.assertEquals(expected, engine.processSource(expected));
+    }
+
+    @Test
+    void completeMode_respectsTypeAndVisibilityFilters() {
+        final var source = "@MojoTest\nclass HelpMojoTest {\n}\n";
+        final var config = new JautodocConfiguration();
+        config.setVisibilityPackage(false);
+        Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
+        config.setVisibilityPackage(true);
+        config.setCommentTypes(false);
+        Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
+        config.setCommentTypes(true);
+        config.setCreateDummyComment(false);
+        Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
+    }
+
+    @Test
+    void completeMode_preservesCompleteCommentsAndAddsOnlyMissingTags() {
+        final var source = """
+                /** Complete type. */
+                class Example {
+                    /** Complete field. */
+                    int value;
+                    /**
+                     * Existing description.
+                     *
+                     * @param name existing name
+                     * @throws Exception existing exception
+                     */
+                    int run(String name, int count) throws Exception { return 0; }
+                    /** Complete method.
+                     * @param value existing value
+                     */
+                    void done(int value) {}
+                }
+                """;
+        final var expected = """
+                /** Complete type. */
+                class Example {
+                    /** Complete field. */
+                    int value;
+                    /**
+                     * Existing description.
+                     *
+                     * @param name existing name
+                     * @throws Exception existing exception
+                     * @param count the count
+                     * @return the int
+                     */
+                    int run(String name, int count) throws Exception { return 0; }
+                    /** Complete method.
+                     * @param value existing value
+                     */
+                    void done(int value) {}
+                }
+                """;
+        final var engine = new StandaloneJautodocEngine(new JautodocConfiguration());
+        Assertions.assertEquals(expected, engine.processSource(source));
+        Assertions.assertEquals(expected, engine.processSource(expected));
+    }
+
+    @Test
+    void completeMode_completesSingleLineAndBlankSeparatedCommentsWithOriginalLineEndings() {
+        final var source = """
+                /** Complete type. */
+                class Example {
+                    /** Existing constructor. */
+                    Example(String name) {}
+                    /**
+                     * Existing method.
+
+                     */
+                    int run(String name) { return 0; }
+                }
+                """;
+        final var expected = """
+                /** Complete type. */
+                class Example {
+                    /** Existing constructor.
+                     *
+                     * @param name the name
+                     */
+                    Example(String name) {}
+                    /**
+                     * Existing method.
+                     *
+                     * @param name the name
+                     * @return the int
+                     */
+                    int run(String name) { return 0; }
+                }
+                """;
+        for (final var separator : new String[] { "\n", "\r\n", "\r" }) {
+            final var engine = new StandaloneJautodocEngine(new JautodocConfiguration());
+            final var input = source.replace("\n", separator);
+            final var output = expected.replace("\n", separator);
+            Assertions.assertEquals(output, engine.processSource(input));
+            Assertions.assertEquals(output, engine.processSource(output));
+        }
+    }
+
+    @Test
+    void completeMode_reusesExistingBlankJavadocLine() {
+        final var source = "/** Type. */\nclass Example {\n"
+                + "    /**\n     * Description.\n     *\n     */\n    void run(int arg) {}\n}\n";
+        final var expected = "/** Type. */\nclass Example {\n"
+                + "    /**\n     * Description.\n     *\n     * @param arg the arg\n     */\n"
+                + "    void run(int arg) {}\n}\n";
+        final var engine = new StandaloneJautodocEngine(new JautodocConfiguration());
+        Assertions.assertEquals(expected, engine.processSource(source));
+        Assertions.assertEquals(expected, engine.processSource(source.replace("     *\n     */", "    \t\n     */")));
+    }
+
     /**
      * Complete mode adds missing param to existing javadoc.
      */
