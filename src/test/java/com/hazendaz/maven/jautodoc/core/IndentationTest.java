@@ -29,11 +29,27 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * The Class IndentationTest.
+ */
 class IndentationTest {
 
+    /**
+     * Instantiates a new indentation test.
+     */
+    IndentationTest() {
+    }
+
+    /** The temp dir. */
     @TempDir
     Path tempDir;
 
+    /**
+     * Default and explicit styles generate compilable stable source.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void defaultAndExplicitStylesGenerateCompilableStableSource() throws Exception {
         checkStyle(new JautodocConfiguration(), "    ");
@@ -48,6 +64,17 @@ class IndentationTest {
         checkStyle(tabs, "\t");
     }
 
+    /**
+     * Check style.
+     *
+     * @param config
+     *            the config
+     * @param unit
+     *            the unit
+     *
+     * @throws Exception
+     *             the exception
+     */
     private void checkStyle(final JautodocConfiguration config, final String unit) throws Exception {
         config.setGenerateImplicitConstructors(true);
         final var source = "public class Example {\n" + "\tint value;\n" + "    void method(int arg) {}\n"
@@ -70,6 +97,9 @@ class IndentationTest {
                 this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Rejects invalid configuration.
+     */
     @Test
     void rejectsInvalidConfiguration() {
         final var config = new JautodocConfiguration();
@@ -83,6 +113,9 @@ class IndentationTest {
         Assertions.assertThrows(IllegalArgumentException.class, () -> config.setIndentationSize(-1));
     }
 
+    /**
+     * Preserves line endings for headers comments and constructors.
+     */
     @Test
     void preservesLineEndingsForHeadersCommentsAndConstructors() {
         for (final var separator : new String[] { "\r\n", "\r", "\n" }) {
@@ -99,6 +132,9 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Replacement and completion do not duplicate indentation.
+     */
     @Test
     void replacementAndCompletionDoNotDuplicateIndentation() {
         final var config = new JautodocConfiguration();
@@ -114,6 +150,9 @@ class IndentationTest {
         Assertions.assertEquals(completed, engine.processSource(completed));
     }
 
+    /**
+     * Inline declarations and optional formatter use configured indentation.
+     */
     @Test
     void inlineDeclarationsAndOptionalFormatterUseConfiguredIndentation() {
         final var config = new JautodocConfiguration();
@@ -129,6 +168,9 @@ class IndentationTest {
         Assertions.assertFalse(formatted.contains("\t"), formatted);
     }
 
+    /**
+     * Local declarations account for enclosing method blocks.
+     */
     @Test
     void localDeclarationsAccountForEnclosingMethodBlocks() {
         final var source = """
@@ -184,6 +226,12 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Initializer local classes preserve source and generate compilable stable javadoc.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void initializerLocalClassesPreserveSourceAndGenerateCompilableStableJavadoc() throws Exception {
         final var source = "/** Outer. */\n" + "class Example {\n" + "\tstatic {\n" + "    if (true) {\n"
@@ -220,6 +268,12 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Documents method local and anonymous classes with indented constructors.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void documentsMethodLocalAndAnonymousClassesWithIndentedConstructors() throws Exception {
         final var source = """
@@ -288,6 +342,9 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Nested declarations are visited when their enclosing members are filtered.
+     */
     @Test
     void nestedDeclarationsAreVisitedWhenTheirEnclosingMembersAreFiltered() {
         final var config = new JautodocConfiguration();
@@ -314,6 +371,12 @@ class IndentationTest {
         assertComment(result, "    ", 3, "The nested value.");
     }
 
+    /**
+     * Inline local and anonymous declarations remain compilable and stable.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void inlineLocalAndAnonymousDeclarationsRemainCompilableAndStable() throws Exception {
         final var source = "class Example { Object item = new Object() { int value; "
@@ -339,6 +402,12 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Distinguishes control conditions from unbraced bodies.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void distinguishesControlConditionsFromUnbracedBodies() throws Exception {
         final var source = """
@@ -413,6 +482,12 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Enum members and constant bodies keep their indentation.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void enumMembersAndConstantBodiesKeepTheirIndentation() throws Exception {
         final var source = """
@@ -455,6 +530,12 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Switch groups indent local and nested declarations.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void switchGroupsIndentLocalAndNestedDeclarations() throws Exception {
         final var source = """
@@ -567,6 +648,18 @@ class IndentationTest {
         }
     }
 
+    /**
+     * Assert comment.
+     *
+     * @param source
+     *            the source
+     * @param unit
+     *            the unit
+     * @param level
+     *            the level
+     * @param text
+     *            the text
+     */
     private static void assertComment(final String source, final String unit, final int level, final String text) {
         final var indent = unit.repeat(level);
         final var multiline = "\n" + indent + "/**\n" + indent + " * " + text + "\n" + indent + " */";
@@ -574,6 +667,20 @@ class IndentationTest {
         Assertions.assertTrue(source.contains(multiline) || source.contains(singleline), source);
     }
 
+    /**
+     * Assert constructor.
+     *
+     * @param source
+     *            the source
+     * @param unit
+     *            the unit
+     * @param level
+     *            the level
+     * @param name
+     *            the name
+     * @param description
+     *            the description
+     */
     private static void assertConstructor(final String source, final String unit, final int level, final String name,
             final String description) {
         Assertions.assertTrue(source.contains("\n" + unit.repeat(level) + name + "()"), source);

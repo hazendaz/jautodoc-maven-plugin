@@ -387,7 +387,9 @@ public final class JavaSourceProcessor {
         private final Map<String, String> fieldJavadocMap;
         /** The edits. */
         private final List<JavadocEdit> edits;
+        /** The formatting. */
         private final SourceFormatting formatting;
+        /** The line separator. */
         private final String lineSeparator;
 
         /**

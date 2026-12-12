@@ -114,6 +114,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(first, Files.readString(file));
     }
 
+    /**
+     * Indentation options are passed to engine.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "indentation", value = "tabs")
@@ -129,6 +138,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(result.contains("\t/** The value. */"), result);
     }
 
+    /**
+     * Invalid indentation fails even with no sources.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "indentation", value = "invalid")
@@ -138,6 +156,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(error.getMessage().contains("indentation"), error.getMessage());
     }
 
+    /**
+     * Spaces size is passed to engine.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "indentation", value = "spaces")
@@ -150,6 +177,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(file).contains("\n  /** The value. */\n    int value;"));
     }
 
+    /**
+     * Invalid indentation size fails.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "indentationSize", value = "0")

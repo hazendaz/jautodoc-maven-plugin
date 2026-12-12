@@ -30,12 +30,27 @@ import org.eclipse.jdt.core.formatter.DefaultCodeFormatterConstants;
 /** Shared formatting settings for generated source. */
 public final class SourceFormatting {
 
+    /** The config. */
     private final JautodocConfiguration config;
 
+    /**
+     * Instantiates a new source formatting.
+     *
+     * @param config
+     *            the config
+     */
     public SourceFormatting(final JautodocConfiguration config) {
         this.config = config;
     }
 
+    /**
+     * Indent.
+     *
+     * @param node
+     *            the node
+     *
+     * @return the string
+     */
     public String indent(final ASTNode node) {
         var level = 0;
         var child = node;
@@ -51,6 +66,16 @@ public final class SourceFormatting {
                 .repeat(level);
     }
 
+    /**
+     * Switch indent.
+     *
+     * @param parent
+     *            the parent
+     * @param child
+     *            the child
+     *
+     * @return the int
+     */
     private static int switchIndent(final ASTNode parent, final ASTNode child) {
         final List<?> statements;
         if (parent instanceof SwitchStatement statement
@@ -76,6 +101,16 @@ public final class SourceFormatting {
         return 0;
     }
 
+    /**
+     * Is unbraced body.
+     *
+     * @param parent
+     *            the parent
+     * @param child
+     *            the child
+     *
+     * @return true, if successful
+     */
     private static boolean isUnbracedBody(final ASTNode parent, final ASTNode child) {
         if (child instanceof Block) {
             return false;
@@ -91,6 +126,12 @@ public final class SourceFormatting {
                 || (parent instanceof DoStatement doStatement && child == doStatement.getBody());
     }
 
+    /**
+     * Configure.
+     *
+     * @param options
+     *            the options
+     */
     public void configure(final Map<String, String> options) {
         options.put(DefaultCodeFormatterConstants.FORMATTER_TAB_CHAR,
                 "tabs".equals(this.config.getIndentation()) ? JavaCore.TAB : JavaCore.SPACE);
@@ -100,6 +141,14 @@ public final class SourceFormatting {
                 Integer.toString(this.config.getIndentationSize()));
     }
 
+    /**
+     * Line separator.
+     *
+     * @param source
+     *            the source
+     *
+     * @return the string
+     */
     public static String lineSeparator(final String source) {
         for (var i = 0; i < source.length(); i++) {
             if (source.charAt(i) == '\r') {
