@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import javax.tools.ToolProvider;
 
@@ -314,6 +315,7 @@ class ImplicitConstructorTest {
         Assertions.assertFalse(result.contains("Bad()"));
         Assertions.assertFalse(result.contains("AlsoBad()"));
         Assertions.assertFalse(result.contains("Unknown()"));
+        Assertions.assertEquals(3, warnings.size(), warnings.toString());
         Assertions
                 .assertTrue(
                         warnings.stream().anyMatch(warning -> warning.contains("Unknown")
@@ -329,6 +331,35 @@ class ImplicitConstructorTest {
                         .anyMatch(warning -> warning.contains("Bad in")
                                 && warning.contains("invalid implicit superclass constructor call")),
                 warnings.toString());
+    }
+
+    /**
+     * Default standalone handlers deliver each constructor warning exactly once.
+     */
+    @Test
+    void defaultStandaloneHandlersLogConstructorWarningsOnce() throws Exception {
+        final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        for (final var mode : List.of("engine", "engineWithFailureHandler", "processor", "customHandler")) {
+            final var process = new ProcessBuilder(java, "-cp", System.getProperty("surefire.test.class.path"),
+                    WarningLoggingProbe.class.getName(), mode).start();
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                Assertions.fail("Warning logging probe timed out for " + mode);
+            }
+            final var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            final var errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            Assertions.assertEquals(0, process.exitValue(), errors);
+            final var warnings = "customHandler".equals(mode) ? output : errors;
+            final var otherOutput = "customHandler".equals(mode) ? errors : output;
+            Assertions.assertEquals(1,
+                    warnings.lines().filter(line -> line.contains("superclass MissingBase cannot be resolved")).count(),
+                    warnings);
+            Assertions.assertEquals(1, warnings.lines()
+                    .filter(line -> line.contains("invalid implicit superclass constructor call")).count(), warnings);
+            Assertions.assertEquals(2,
+                    warnings.lines().filter(line -> line.contains("Skipping constructor for")).count(), warnings);
+            Assertions.assertFalse(otherOutput.contains("Skipping constructor for"), otherOutput);
+        }
     }
 
     /**

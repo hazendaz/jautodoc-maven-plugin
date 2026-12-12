@@ -204,6 +204,61 @@ class JautodocMojoTest {
     }
 
     /**
+     * Disabled constructor generation does not request the compile classpath from the project.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void disabledConstructorGenerationDoesNotConstructClasspath(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example extends MissingBase {}\n");
+        final var project = Mockito.mock(MavenProject.class);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Mockito.verify(project, Mockito.never()).getCompileClasspathElements();
+        Assertions.assertFalse(Files.readString(file).contains("Example()"));
+    }
+
+    /**
+     * Constructor warnings are delivered once through Maven logging, not system logging.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void constructorWarningsUseMavenLoggingOnce(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, """
+                class Missing extends MissingBase {}
+                class Hidden { private Hidden() {} }
+                class Invalid extends Hidden {}
+                """);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+        mojo.execute();
+        final var warnings = ArgumentCaptor.forClass(CharSequence.class);
+        Mockito.verify(log, Mockito.times(2)).warn(warnings.capture());
+        Assertions.assertEquals(1, warnings.getAllValues().stream()
+                .filter(warning -> warning.toString().contains("superclass MissingBase cannot be resolved")).count());
+        Assertions.assertEquals(1,
+                warnings.getAllValues().stream()
+                        .filter(warning -> warning.toString().contains("invalid implicit superclass constructor call"))
+                        .count());
+    }
+
+    /**
      * Resolves a provided Maven API dependency using the compile classpath.
      *
      * @param mojo

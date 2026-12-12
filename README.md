@@ -263,10 +263,12 @@ when there are no fields, or at the end when neither exists. If methods precede 
 the insertion point; existing declarations are not reordered.
 
 For constructor safety, the Maven goal resolves the project compile classpath, including provided dependencies, and
-uses it along with the JDK and Java sources in the inferred source root for the file. The standalone engine uses the
-JDK and inferred source root unless supplied an explicit classpath. Other source roots are not searched. Classes whose
-superclass cannot be resolved, or whose implicit super-constructor call would be invalid (for example, because a
-superclass requires arguments or has an inaccessible constructor), are skipped with distinct warnings.
+uses it along with the JDK and Java sources in the inferred source root for the file. Maven resolves this classpath
+before configuring or executing the goal, even when constructor generation is disabled: dependency resolution is
+declared per goal and cannot depend on a Mojo parameter. The standalone engine uses the JDK and inferred source root
+unless supplied an explicit classpath. Other source roots are not searched. Classes whose superclass cannot be resolved,
+or whose implicit super-constructor call would be invalid (for example, because a superclass requires arguments or has
+an inaccessible constructor), are skipped with distinct warnings.
 
 ### File scanning, writes, and errors
 
