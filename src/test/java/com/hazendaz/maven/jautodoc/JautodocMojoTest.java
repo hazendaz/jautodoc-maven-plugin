@@ -193,6 +193,33 @@ class JautodocMojoTest {
         Assertions.assertEquals(first, Files.readString(file));
     }
 
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void lombokConstructorsRemainIdempotentAcrossExecutions(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, """
+                import lombok.RequiredArgsConstructor;
+                @RequiredArgsConstructor
+                class Example {
+                    final int value;
+                }
+                @lombok.experimental.UtilityClass
+                class Utility {
+                    static int value() { return 1; }
+                }
+                class Plain {}
+                """);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        final var first = Files.readString(file);
+        Assertions.assertFalse(first.contains("Example()"), first);
+        Assertions.assertFalse(first.contains("Utility()"), first);
+        Assertions.assertTrue(first.contains("Plain()"), first);
+        mojo.execute();
+        Assertions.assertEquals(first, Files.readString(file));
+    }
+
     /**
      * Indentation options are passed to engine.
      *

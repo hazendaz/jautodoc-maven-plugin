@@ -7,6 +7,8 @@
 package com.hazendaz.maven.jautodoc.core;
 
 import java.io.ByteArrayOutputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -128,6 +130,183 @@ class ImplicitConstructorTest {
         Assertions.assertEquals(0,
                 compiler.run(null, null, diagnostics, "-d", this.tempDir.toString(), file.toString()),
                 diagnostics.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void leavesLombokConstructorsToLombok() throws Exception {
+        final var source = """
+                import lombok.NoArgsConstructor;
+                import lombok.RequiredArgsConstructor;
+                import lombok.AllArgsConstructor;
+                import lombok.NonNull;
+                import lombok.AccessLevel;
+                import static lombok.AccessLevel.NONE;
+
+                @NoArgsConstructor(force = true)
+                class Forced {
+                    final int value;
+                }
+                @RequiredArgsConstructor(access = AccessLevel.PROTECTED)
+                class RequiredFinal {
+                    final int value;
+                }
+                @RequiredArgsConstructor
+                class RequiredNonNull {
+                    @NonNull String value;
+                }
+                @RequiredArgsConstructor
+                class RequiredEmpty {
+                    int optional;
+                }
+                @AllArgsConstructor(access = AccessLevel.PRIVATE, staticName = "of")
+                class AllFields {
+                    int first;
+                    String second;
+                }
+                @lombok.NoArgsConstructor
+                class QualifiedNoArgs {
+                }
+                @lombok.RequiredArgsConstructor
+                class QualifiedRequired {
+                    final int value;
+                }
+                @lombok.AllArgsConstructor
+                class QualifiedAll {
+                    int value;
+                }
+                @NoArgsConstructor
+                class ExistingParameterized {
+                    ExistingParameterized(int value) {}
+                }
+                @AllArgsConstructor
+                class ExistingNoArgs {
+                    int value;
+                    ExistingNoArgs() {}
+                }
+                @NoArgsConstructor(access = AccessLevel.NONE)
+                class Disabled {}
+                @NoArgsConstructor(access = NONE)
+                class DisabledStaticImport {}
+                @NoArgsConstructor(access = lombok.AccessLevel.NONE)
+                @AllArgsConstructor
+                class DisabledAndEnabled {
+                }
+                class Ordinary {}
+                """;
+        final var engine = new StandaloneJautodocEngine(enabled());
+        final var result = engine.processSource(source);
+        final var declarations = declarationsByType(result);
+        for (final var name : List.of("Forced", "RequiredFinal", "RequiredNonNull", "RequiredEmpty", "AllFields",
+                "QualifiedNoArgs", "QualifiedRequired", "QualifiedAll", "DisabledAndEnabled")) {
+            Assertions.assertFalse(declarations.get(name).contains("constructor:" + name), name);
+        }
+        Assertions.assertEquals(1, declarations.get("ExistingParameterized").stream()
+                .filter("constructor:ExistingParameterized"::equals).count());
+        Assertions.assertEquals(1,
+                declarations.get("ExistingNoArgs").stream().filter("constructor:ExistingNoArgs"::equals).count());
+        Assertions.assertTrue(declarations.get("Disabled").contains("constructor:Disabled"));
+        Assertions.assertTrue(declarations.get("DisabledStaticImport").contains("constructor:DisabledStaticImport"));
+        Assertions.assertTrue(declarations.get("Ordinary").contains("constructor:Ordinary"));
+        Assertions.assertTrue(result.contains("Instantiates a new existing parameterized."));
+        Assertions.assertEquals(result, engine.processSource(result));
+        Assertions.assertEquals(result, engine.processSource(engine.processSource(result)));
+
+        final var file = this.tempDir.resolve("Examples.java");
+        Files.writeString(file, result);
+        final var lombokJar = Path
+                .of(lombok.NoArgsConstructor.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                .toString();
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0,
+                ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d", this.tempDir.toString(),
+                        "-classpath", lombokJar, "-processorpath", lombokJar, "-processor",
+                        "lombok.launch.AnnotationProcessorHider$AnnotationProcessor", file.toString()),
+                diagnostics.toString(StandardCharsets.UTF_8));
+        try (var loader = new URLClassLoader(new URL[] { this.tempDir.toUri().toURL() })) {
+            Assertions.assertNotNull(loader.loadClass("Forced").getDeclaredConstructor());
+            Assertions.assertTrue(java.lang.reflect.Modifier
+                    .isProtected(loader.loadClass("RequiredFinal").getDeclaredConstructor(int.class).getModifiers()));
+            Assertions.assertNotNull(loader.loadClass("RequiredNonNull").getDeclaredConstructor(String.class));
+            Assertions.assertNotNull(loader.loadClass("RequiredEmpty").getDeclaredConstructor());
+            Assertions.assertTrue(java.lang.reflect.Modifier.isPrivate(
+                    loader.loadClass("AllFields").getDeclaredConstructor(int.class, String.class).getModifiers()));
+        }
+    }
+
+    @Test
+    void leavesUtilityClassConstructorsToLombok() throws Exception {
+        final var source = """
+                import lombok.experimental.UtilityClass;
+                @UtilityClass
+                class ImportedUtility {
+                    static final int VALUE = 42;
+                    static int value() { return VALUE; }
+                }
+                @lombok.experimental.UtilityClass
+                class QualifiedUtility {
+                    int count = 1;
+                    static int value() { return count; }
+                }
+                """;
+        final var config = enabled();
+        final var engine = new StandaloneJautodocEngine(config);
+        final var result = engine.processSource(source);
+        final var withoutConstructors = new JautodocConfiguration();
+        Assertions.assertEquals(new StandaloneJautodocEngine(withoutConstructors).processSource(source), result);
+        final var declarations = declarationsByType(result);
+        for (final var name : List.of("ImportedUtility", "QualifiedUtility")) {
+            Assertions.assertFalse(declarations.get(name).contains("constructor:" + name), name);
+        }
+        Assertions.assertEquals(result, engine.processSource(result));
+        Assertions.assertEquals(result, engine.processSource(engine.processSource(result)));
+
+        final var file = this.tempDir.resolve("Utilities.java");
+        Files.writeString(file, result);
+        final var lombokJar = Path
+                .of(lombok.NoArgsConstructor.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                .toString();
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0,
+                ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d", this.tempDir.toString(),
+                        "-classpath", lombokJar, "-processorpath", lombokJar, "-processor",
+                        "lombok.launch.AnnotationProcessorHider$AnnotationProcessor", file.toString()),
+                diagnostics.toString(StandardCharsets.UTF_8));
+        try (var loader = new URLClassLoader(new URL[] { this.tempDir.toUri().toURL() })) {
+            for (final var name : List.of("ImportedUtility", "QualifiedUtility")) {
+                final var constructors = loader.loadClass(name).getDeclaredConstructors();
+                Assertions.assertEquals(1, constructors.length, name);
+                Assertions.assertTrue(java.lang.reflect.Modifier.isPrivate(constructors[0].getModifiers()), name);
+            }
+        }
+    }
+
+    @Test
+    void recognizesWildcardImportsWithoutMatchingUnrelatedAnnotations() {
+        final var engine = new StandaloneJautodocEngine(enabled());
+        final var wildcard = engine.processSource("""
+                import lombok.*;
+                @NoArgsConstructor class LombokType {}
+                """);
+        Assertions.assertFalse(declarationsByType(wildcard).get("LombokType").contains("constructor:LombokType"));
+        final var utilityWildcard = engine.processSource("""
+                import lombok.experimental.*;
+                @UtilityClass class LombokUtility {}
+                """);
+        Assertions.assertFalse(
+                declarationsByType(utilityWildcard).get("LombokUtility").contains("constructor:LombokUtility"));
+        final var unrelated = engine.processSource("""
+                import other.NoArgsConstructor;
+                import lombok.*;
+                @NoArgsConstructor class OtherType {}
+                @other.AllArgsConstructor class QualifiedOther {}
+                @other.UtilityClass class OtherUtility {}
+                @interface RequiredArgsConstructor {}
+                @RequiredArgsConstructor class LocalAnnotation {}
+                """);
+        final var declarations = declarationsByType(unrelated);
+        for (final var name : List.of("OtherType", "QualifiedOther", "OtherUtility", "LocalAnnotation")) {
+            Assertions.assertTrue(declarations.get(name).contains("constructor:" + name), name);
+        }
     }
 
     /**
