@@ -82,6 +82,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(before, after, "Skip should leave source files unchanged");
     }
 
+    /**
+     * Constructor option is passed to engine.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")

@@ -56,6 +56,7 @@ import org.eclipse.jface.text.Document;
  */
 public final class JavaSourceProcessor {
 
+    /** The logger. */
     private static final System.Logger LOGGER = System.getLogger(JavaSourceProcessor.class.getName());
 
     /** The config. */
@@ -137,6 +138,16 @@ public final class JavaSourceProcessor {
         return documented;
     }
 
+    /**
+     * Source root.
+     *
+     * @param cu
+     *            the cu
+     * @param file
+     *            the file
+     *
+     * @return the path
+     */
     private static Path sourceRoot(final CompilationUnit cu, final Path file) {
         if (file == null) {
             return null;
@@ -154,6 +165,20 @@ public final class JavaSourceProcessor {
         return root;
     }
 
+    /**
+     * Generate implicit constructors.
+     *
+     * @param source
+     *            the source
+     * @param options
+     *            the options
+     * @param sourceRoot
+     *            the source root
+     * @param unitName
+     *            the unit name
+     *
+     * @return the string
+     */
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
             final Path sourceRoot, final String unitName) {
         final var parser = ASTParser.newParser(AST.JLS21);
@@ -234,6 +259,14 @@ public final class JavaSourceProcessor {
         return document.get();
     }
 
+    /**
+     * Has constructor.
+     *
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
     private static boolean hasConstructor(final TypeDeclaration node) {
         for (final MethodDeclaration method : node.getMethods()) {
             if (method.isConstructor()) {
@@ -243,12 +276,28 @@ public final class JavaSourceProcessor {
         return false;
     }
 
+    /**
+     * Is implicitly public.
+     *
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
     private static boolean isImplicitlyPublic(final TypeDeclaration node) {
         final var parent = node.getParent();
         return parent instanceof AnnotationTypeDeclaration
                 || parent instanceof TypeDeclaration type && type.isInterface();
     }
 
+    /**
+     * Has unresolved superclass.
+     *
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
     private static boolean hasUnresolvedSuperclass(final TypeDeclaration node) {
         final var superclass = node.getSuperclassType();
         if (superclass == null) {
@@ -258,6 +307,16 @@ public final class JavaSourceProcessor {
         return binding == null || binding.isRecovered();
     }
 
+    /**
+     * Has invalid default.
+     *
+     * @param cu
+     *            the cu
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
     private static boolean hasInvalidDefault(final CompilationUnit cu, final TypeDeclaration node) {
         for (final IProblem problem : cu.getProblems()) {
             final var id = problem.getID();

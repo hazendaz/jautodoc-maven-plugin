@@ -6,7 +6,13 @@
  */
 package test;
 
+/**
+ * The Class SkipSample.
+ */
 public class SkipSample {
+    /**
+     * Do work.
+     */
     void doWork() {
     }
 }

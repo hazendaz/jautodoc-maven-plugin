@@ -18,11 +18,21 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * The Class ImplicitConstructorTest.
+ */
 class ImplicitConstructorTest {
 
+    /** The temp dir. */
     @TempDir
     Path tempDir;
 
+    /**
+     * Generates compilable constructors with matching visibility.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void generatesCompilableConstructorsWithMatchingVisibility() throws Exception {
         final var source = """
@@ -102,6 +112,9 @@ class ImplicitConstructorTest {
                 diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Does not generate for invalid implicit super calls.
+     */
     @Test
     void doesNotGenerateForInvalidImplicitSuperCalls() {
         final var source = """
@@ -124,6 +137,9 @@ class ImplicitConstructorTest {
         Assertions.assertFalse(result.contains("Unknown()"));
     }
 
+    /**
+     * Respects options and visibility.
+     */
     @Test
     void respectsOptionsAndVisibility() {
         final var source = """
@@ -154,6 +170,9 @@ class ImplicitConstructorTest {
         Assertions.assertFalse(result.contains("Hidden()"));
     }
 
+    /**
+     * Does not process classes inside methods or fields.
+     */
     @Test
     void doesNotProcessClassesInsideMethodsOrFields() {
         final var source = """
@@ -174,6 +193,12 @@ class ImplicitConstructorTest {
         Assertions.assertFalse(result.contains("LocalClass()"));
     }
 
+    /**
+     * Resolves superclass in sibling source file.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void resolvesSuperclassInSiblingSourceFile() throws Exception {
         final var directory = this.tempDir.resolve("example");
@@ -199,6 +224,12 @@ class ImplicitConstructorTest {
                         diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Javadoc recognizes generated constructor documentation.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void javadocRecognizesGeneratedConstructorDocumentation() throws Exception {
         final var source = """
@@ -223,6 +254,11 @@ class ImplicitConstructorTest {
         Assertions.assertFalse(after.toString(StandardCharsets.UTF_8).contains("default constructor"));
     }
 
+    /**
+     * Enabled.
+     *
+     * @return the jautodoc configuration
+     */
     private static JautodocConfiguration enabled() {
         final var cfg = new JautodocConfiguration();
         cfg.setGenerateImplicitConstructors(true);
