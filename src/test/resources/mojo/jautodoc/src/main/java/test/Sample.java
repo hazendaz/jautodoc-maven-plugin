@@ -6,16 +6,13 @@
  */
 package test;
 
-/**
- * The Class Sample.
- */
+// Do not javadoc this class as used for testing
+
 public class Sample {
-    /** The value. */
+
     private String value;
 
-    /**
-     * Do work.
-     */
     void doWork() {
     }
+
 }

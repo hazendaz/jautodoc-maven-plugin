@@ -6,13 +6,11 @@
  */
 package test;
 
-/**
- * The Class SkipSample.
- */
+// Do not javadoc this class as used for testing
+
 public class SkipSample {
-    /**
-     * Do work.
-     */
+
     void doWork() {
     }
+
 }
