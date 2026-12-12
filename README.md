@@ -1,39 +1,70 @@
-Jautodoc Maven Plugin
-=====================
+# JAutodoc Maven Plugin
 
 [![Java CI](https://github.com/hazendaz/jautodoc-maven-plugin/actions/workflows/ci.yaml/badge.svg)](https://github.com/hazendaz/jautodoc-maven-plugin/actions/workflows/ci.yaml)
 [![Coverage Status](https://coveralls.io/repos/github/hazendaz/jautodoc-maven-plugin/badge.svg?branch=master)](https://coveralls.io/github/hazendaz/jautodoc-maven-plugin?branch=master)
 [![Maven Central](https://img.shields.io/maven-central/v/com.github.hazendaz.maven/jautodoc-maven-plugin.svg)](https://central.sonatype.com/artifact/com.github.hazendaz.maven/jautodoc-maven-plugin)
-[![Eclipse](https://img.shields.io/badge/license-Eclipse-blue.svg)](https://www.eclipse.org/legal/epl-v10.html)
+[![License: EPL 2.0](https://img.shields.io/badge/license-EPL%202.0-blue.svg)](https://www.eclipse.org/legal/epl-v20.html)
 
 ![hazendaz](src/site/resources/images/hazendaz-banner.jpg)
 
-Jautodoc Maven Plugin provides maven integration for eclipse jautodoc plugin.
+JAutodoc Maven Plugin scans Java source files and generates or maintains Javadoc comments. It can also process file
+headers through its standalone engine. It runs as a Maven goal and does not require an Eclipse installation, an Eclipse
+workspace, or the original Eclipse plugin.
 
-JAutodoc is an Eclipse Plugin for automatically adding Javadoc and file headers to your source code.
+The project is a separate Maven implementation inspired by the
+[original Eclipse JAutodoc project](https://github.com/mkesting/jautodoc/). It uses Eclipse JDT libraries for Java source
+parsing and formatting, but does not embed or require the original Eclipse plugin. Behavior is implemented and tested
+here; full feature parity with Eclipse JAutodoc is not claimed.
 
-See [jautodoc](https://github.com/mkesting/jautodoc/)
+## Status and compatibility
 
-Example Usage
+| Requirement | Value |
+| --- | --- |
+| Java | Java 25 or newer (the project POM sets the compiler release to 25) |
+| Maven | 3.9.0 or newer |
+| License | Eclipse Public License 2.0 ([LICENSE](LICENSE)) |
+| Maven coordinates | `com.github.hazendaz.maven:jautodoc-maven-plugin` |
+
+The source POM currently declares version `0.1.1-SNAPSHOT`. Maven Central metadata lists `0.1.0` as the published
+release; examples below use that released version rather than the in-development snapshot.
+
+- [Maven Central artifact](https://central.sonatype.com/artifact/com.github.hazendaz.maven/jautodoc-maven-plugin)
+- [GitHub repository](https://github.com/hazendaz/jautodoc-maven-plugin)
+- [Issue tracker](https://github.com/hazendaz/jautodoc-maven-plugin/issues)
+- [EPL 2.0 license text](https://www.eclipse.org/legal/epl-v20.html)
+
+## Installation and usage
+
+Declare the plugin in your project’s `pom.xml`. The goal defaults to Maven’s `process-sources` phase, so the execution
+below runs automatically as part of the normal lifecycle:
 
 ```xml
-<plugin>
-    <groupId>com.github.hazendaz.maven</groupId>
-    <artifactId>jautodoc-maven-plugin</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-    <configuration>
-        <generateImplicitConstructors>true</generateImplicitConstructors>
-    </configuration>
-    <executions>
-        <execution>
-            <id>jautodoc</id>
-            <goals>
-                <goal>jautodoc</goal>
-            </goals>
-        </execution>
-    </executions>
-</plugin>
+<build>
+    <plugins>
+        <plugin>
+            <groupId>com.github.hazendaz.maven</groupId>
+            <artifactId>jautodoc-maven-plugin</artifactId>
+            <version>0.1.0</version>
+            <configuration>
+                <mode>complete</mode>
+                <commentTypes>true</commentTypes>
+                <commentFields>true</commentFields>
+                <commentMethods>true</commentMethods>
+            </configuration>
+            <executions>
+                <execution>
+                    <id>generate-javadoc-comments</id>
+                    <phase>process-sources</phase>
+                    <goals>
+                        <goal>jautodoc</goal>
+                    </goals>
+                </execution>
+            </executions>
+        </plugin>
+    </plugins>
+</build>
 ```
+
 
 `generateImplicitConstructors` defaults to `false`. When enabled, it adds documented no-argument constructors for
 eligible classes that otherwise rely on Java's implicit default constructor, avoiding the Javadoc default-constructor
@@ -49,38 +80,251 @@ otherwise eligible subclasses may be skipped.
 Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
 precede fields, the last field takes precedence; existing declarations are never reordered.
 
-Generated Javadoc and constructors use `indentation` (`spaces` or `tabs`, default `spaces`) and
-`indentationSize` (positive number of spaces per level, default `4`). Existing source indentation is not
-rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are preserved.
+The explicit phase is optional because `jautodoc` already declares `process-sources` as its default phase. You can also
+invoke the goal directly from a Maven project directory:
 
-The default `complete` mode adds missing comments and fills in missing method and constructor `@param`,
-`@return`, and `@throws` tags. Existing descriptions and already-present tags are retained.
+```shell
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc
+```
 
-The INFO summary reports files considered, files modified and successfully written, failures, read-only skips,
-and elapsed time. Files excluded by the directory scanner are not included in these counts.
-Unchanged files are not rewritten.
+The goal scans the configured base directory (by default `${project.basedir}`) recursively for Java files. It modifies
+source files in place; review and commit the resulting source changes as appropriate.
 
-For two-space indentation:
+### Common configurations
+
+Generate TODO-prefixed comments for public members, omit package/protected/private members and getter/setter methods,
+and use two-space indentation:
 
 ```xml
 <configuration>
+    <commentPublic>true</commentPublic>
+    <commentPackage>false</commentPackage>
+    <commentProtected>false</commentProtected>
+    <commentPrivate>false</commentPrivate>
+    <excludeGetterSetter>true</excludeGetterSetter>
+    <addTodoForAutodoc>true</addTodoForAutodoc>
     <indentation>spaces</indentation>
     <indentationSize>2</indentationSize>
 </configuration>
 ```
 
-For tabs:
+Keep existing Javadocs unchanged while adding comments only where absent, and restrict method comments to getters,
+setters, and constructors:
 
 ```xml
 <configuration>
-    <indentation>tabs</indentation>
+    <mode>keep</mode>
+    <commentGetterSetterOnly>true</commentGetterSetterOnly>
 </configuration>
 ```
 
-This project is a work in progress based off jautodoc using public eclipse api's.  Parts of code needed rewritten due to jautodoc not being in central and hard requirement on eclipse workspace.  This project does not require the eclipse workspace.
+This uses default settings for type and method commenting, dummy descriptions, and visibility. Set those options
+explicitly if the project needs different behavior.
 
-This is under beta until parity between the eclipse plugin and this plugin can be reached.
+Derive generated getter and setter descriptions from the corresponding field’s Javadoc, use its first sentence, and
+leave existing getter/setter Javadocs untouched when replacement is requested:
 
-Outstanding issues
-- The auto generated content is not the same currently.
-- But with listeners and 'get' styled tests currently do not occur here like with jautodoc but making mention so it doesn't pop up later.
+```xml
+<configuration>
+    <mode>replace</mode>
+    <getterSetterFromField>true</getterSetterFromField>
+    <getterSetterFromFieldFirst>true</getterSetterFromFieldFirst>
+    <getterSetterFromFieldReplace>false</getterSetterFromFieldReplace>
+</configuration>
+```
+
+With `mode` set to `replace`, other existing comments are replaced. The final setting applies only to existing
+getter/setter comments when field-derived descriptions are enabled.
+
+The optional Eclipse formatter formats the compilation unit, not just generated comments. It may therefore reformat
+existing source; enable it only when that broader change is acceptable:
+
+```xml
+<configuration>
+    <useEclipseFormatter>true</useEclipseFormatter>
+</configuration>
+```
+
+Skip processing or select a mode from the command line using the corresponding Maven user properties:
+
+```shell
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dskip=true
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dmode=keep
+```
+
+## Configuration reference
+
+Every parameter below belongs to the `jautodoc` Mojo. User properties are unprefixed Maven properties, usable as
+`-Dproperty=value`. Defaults and parameter names were checked against the generated Maven plugin descriptor and Mojo
+annotations.
+
+### Execution and file scanning
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<skip>` | `skip` | `boolean` | `false` | Skip the goal without scanning or changing files. |
+| `<basedir>` | None; Maven-injected and read-only | `java.io.File` | `${project.basedir}` | Root directory scanned recursively for `**/*.java`. It is not user-configurable. The scanner uses default excludes, matches case-insensitively, and does not follow symbolic links. |
+| `<verbose>` | `verbose` | `boolean` | `false` | Exposed in the Mojo, but currently not read by the implementation; it does not enable per-file logging. |
+
+Files that are not found by the directory scanner are not counted. For files passed to the engine, it reads and writes
+UTF-8, skips read-only files, and writes only when the processed content changes. Individual file failures are logged;
+the final summary reports processed, modified, failed, and read-only-skipped counts.
+
+### Processing mode and visibility
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<mode>` | `mode` | `java.lang.String` | `complete` | How existing Javadocs are handled; see [Processing modes](#processing-modes). |
+| `<commentPublic>` | `commentPublic` | `boolean` | `true` | Include public declarations. |
+| `<commentPackage>` | `commentPackage` | `boolean` | `true` | Include package-private declarations. |
+| `<commentProtected>` | `commentProtected` | `boolean` | `true` | Include protected declarations. |
+| `<commentPrivate>` | `commentPrivate` | `boolean` | `true` | Include private declarations. |
+| `<commentTypes>` | `commentTypes` | `boolean` | `true` | Generate comments for classes, interfaces, enums, and annotation types. |
+| `<commentFields>` | `commentFields` | `boolean` | `true` | Generate comments for field declarations. |
+| `<commentMethods>` | `commentMethods` | `boolean` | `true` | Generate comments for methods and explicit constructors. |
+
+Visibility settings apply to the declaration being documented. Turning off `<commentMethods>` also disables implicit
+constructor generation. `<headerOnly>true</headerOnly>` skips Javadoc processing altogether.
+
+### Processing modes
+
+Mode values are case-insensitive. Null, blank, or unrecognized values fall back to `complete`; they are not rejected as
+configuration errors.
+
+| Mode | Behavior |
+| --- | --- |
+| `complete` | Add Javadocs where none exist. For existing method and constructor Javadocs, preserve the current description and tags, then add only missing `@param`, `@return`, and declared `@throws`/`@exception` tags. It does not fill in a missing description. Existing type and field Javadocs are left as-is. |
+| `keep` | Leave every existing Javadoc unchanged and add generated Javadocs only where one is absent. |
+| `replace` | Replace existing Javadocs with generated descriptions and tags. If `<createDummyComment>false</createDummyComment>` suppresses the description and a method has no tags to write, no new Javadoc is produced. |
+
+In all modes, generation remains subject to visibility, type/field/method switches, and the getter/setter filters.
+
+### Methods, constructors, and generated descriptions
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<generateImplicitConstructors>` | `generateImplicitConstructors` | `boolean` | `false` | Add documented no-argument constructors for eligible class declarations that otherwise have an implicit default constructor. See [Implicit constructors](#implicit-constructors). |
+| `<commentGetterSetterOnly>` | `commentGetterSetterOnly` | `boolean` | `false` | Restrict method comments to name/arity-recognized getters and setters; constructors are still eligible. |
+| `<excludeGetterSetter>` | `excludeGetterSetter` | `boolean` | `false` | Do not comment name/arity-recognized getters or setters. This filter wins over `commentGetterSetterOnly`. |
+| `<excludeOverrides>` | `excludeOverrides` | `boolean` | `true` | Skip methods with an explicit `@Override` or `@java.lang.Override` marker annotation. It does not infer overrides without that annotation. |
+| `<createDummyComment>` | `createDummyComment` | `boolean` | `true` | Generate a short description from a declaration’s name. When false, comments with no generated tags are omitted; methods with required tags can still receive Javadoc. |
+| `<addTodoForAutodoc>` | `addTodoForAutodoc` | `boolean` | `false` | Prefix newly generated descriptions with `TODO`. It does not rewrite existing descriptions in `complete` or `keep` mode. |
+| `<getterSetterFromField>` | `getterSetterFromField` | `boolean` | `false` | Derive getter/setter descriptions from a matching field’s existing Javadoc when available; otherwise use the generated name-based description. |
+| `<getterSetterFromFieldFirst>` | `getterSetterFromFieldFirst` | `boolean` | `false` | Use only the first sentence of the field description. Relevant only when `getterSetterFromField` is enabled. |
+| `<getterSetterFromFieldReplace>` | `getterSetterFromFieldReplace` | `boolean` | `true` | When `getterSetterFromField` is enabled, `replace` mode can replace existing getter/setter Javadocs with field-derived descriptions. Set false to preserve those existing getter/setter comments. |
+
+Getter/setter recognition uses naming and parameter-count heuristics: `getX`/`isX` with no parameters and `setX`
+with one parameter. It does not perform bean-property or return-type validation.
+
+Generated descriptions are based on names (for example, `processFile` becomes `Process file.`). For methods and
+constructors the plugin generates `@param` tags for parameters, `@return` for non-void methods, and `@throws` tags for
+declared exception types. These are brief name/type-derived descriptions, not inferred explanations of method behavior.
+For a multi-variable field declaration, the description is based on the first variable name because the Javadoc belongs
+to the whole declaration.
+
+### Comment formatting and indentation
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<singleLineComment>` | `singleLineComment` | `boolean` | `true` | Use a single-line Javadoc for newly generated fields when a description is present and there are no tags. It does not make method or type comments single-line. |
+| `<indentation>` | `indentation` | `java.lang.String` | `spaces` | Indentation style for generated source; accepted values are `spaces` and `tabs`. Other values fail Mojo configuration validation. |
+| `<indentationSize>` | `indentationSize` | `int` | `4` | Spaces per indentation level when using spaces, and the formatter’s tab/indentation size. Must be greater than zero. |
+| `<useEclipseFormatter>` | `useEclipseFormatter` | `boolean` | `false` | Run the Eclipse JDT code formatter over the whole compilation unit after header and Javadoc processing. |
+
+Generated comments and constructors use the detected line separator from the source (LF, CRLF, or CR). Existing
+indentation and source formatting are not otherwise rewritten unless the optional formatter is enabled. The source
+parser and formatter are configured for Java 21 syntax; the plugin itself requires Java 25 to run.
+
+### File headers
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<addHeader>` | `addHeader` | `boolean` | `false` | Enable header processing in the engine. |
+| `<replaceHeader>` | `replaceHeader` | `boolean` | `false` | With `<addHeader>true</addHeader>` and nonblank header text, replace a detected leading block-comment header. |
+| `<multiCommentHeader>` | `multiCommentHeader` | `boolean` | `false` | With header processing enabled and nonblank header text, use `/** ... */` rather than `/* ... */`. |
+| `<headerOnly>` | `headerOnly` | `boolean` | `false` | Skip all Javadoc and implicit-constructor processing after the header pass. |
+
+**Current Maven-goal limitation:** the engine supports header insertion and replacement when supplied with header text,
+but the Mojo exposes no `headerText` parameter and initializes the text as empty. The header processor intentionally
+does nothing for blank text. Consequently, `addHeader`, `replaceHeader`, `multiCommentHeader`, and `headerOnly` cannot
+produce a header through Maven configuration at present; `headerOnly` simply suppresses Javadoc generation. Do not
+expect these options to provide a usable Maven header until the public Mojo configuration adds a header-text input.
+
+At the engine level, a detected header is the first block comment after leading whitespace. An existing header is kept
+unless replacement is enabled; otherwise nonblank configured text is wrapped in a block comment. This behavior is
+covered by engine tests, but does not override the Maven-goal limitation above.
+
+## Feature details and limitations
+
+### Javadoc generation and existing comments
+
+The plugin documents classes, interfaces, enums, annotation types, fields, methods, and explicit constructors, subject
+to configuration filters. It generates short descriptions from declaration names. It preserves comments and tags
+according to the selected mode. It does not claim semantic documentation or complete feature parity with Eclipse
+JAutodoc.
+
+Records are not visited by the current source processor and do not receive generated type, field, or method comments.
+The processor uses JDT’s Java 21 AST level; syntax introduced after Java 21 is not a verified input format.
+
+### Implicit constructors
+
+When enabled, the engine adds a documented no-argument constructor to eligible class declarations that have no declared
+constructor. It does not generate constructors for interfaces, annotation types, enums, or records, nor does it change
+classes with any explicit constructor. It also requires type comments, method comments, dummy descriptions, and the
+class’s visibility setting to be enabled. `headerOnly` disables it.
+
+Generated constructors match the class’s accessibility. They are inserted after the last field, before the first method
+when there are no fields, or at the end when neither exists. If methods precede fields, the last field still determines
+the insertion point; existing declarations are not reordered.
+
+For constructor safety, superclass resolution uses the JDK and Java sources found in the inferred source root for the
+file. The engine does not receive the Maven project classpath or other source roots. Classes whose superclass cannot
+be resolved, or whose implicit super-constructor call would be invalid (for example, because a superclass requires
+arguments or has an inaccessible constructor), are skipped with a warning. A class can therefore be skipped even if
+its superclass is available elsewhere in the Maven project.
+
+### File scanning, writes, and errors
+
+The Mojo scans the base directory for `**/*.java`, including Java files outside Maven’s standard source directories.
+Plexus `DirectoryScanner` default excludes apply, case matching is disabled, and symbolic links are not followed.
+Read-only files are counted as skipped. Unchanged files are not rewritten. A file-processing error is logged and
+included in the end-of-run failure count; scanner-excluded files do not appear in the summary.
+
+## Development
+
+The repository includes a Maven Wrapper. Build with JDK 25 and use the wrapper rather than requiring a separately
+installed Maven:
+
+```shell
+git clone https://github.com/hazendaz/jautodoc-maven-plugin.git
+cd jautodoc-maven-plugin
+./mvnw verify
+```
+
+Useful focused commands:
+
+```shell
+./mvnw test
+./mvnw package
+./mvnw org.apache.maven.plugins:maven-plugin-plugin:3.16.0:descriptor
+```
+
+Packaging runs the configured `maven-plugin-plugin` descriptor and help-goal generation. The descriptor is generated
+under `target/classes/META-INF/maven/plugin.xml`. To inspect goal parameters after installing the local build, run:
+
+```shell
+./mvnw install
+./mvnw jautodoc:help -Ddetail=true -Dgoal=jautodoc
+```
+
+Unit tests exercise the standalone source-processing engine and its edge cases. Maven Plugin Testing Harness tests
+exercise Mojo parameter injection and generated plugin help. Contributions should include focused regression tests for
+behavior changes and keep this README consistent with the Mojo and descriptor.
+
+## Additional resources
+
+- [Source repository](https://github.com/hazendaz/jautodoc-maven-plugin)
+- [Issue tracker](https://github.com/hazendaz/jautodoc-maven-plugin/issues)
+- [Original Eclipse JAutodoc project](https://github.com/mkesting/jautodoc/)
+- [Maven Central artifact](https://central.sonatype.com/artifact/com.github.hazendaz.maven/jautodoc-maven-plugin)
+- [Eclipse Public License 2.0](LICENSE) ([official license text](https://www.eclipse.org/legal/epl-v20.html))
