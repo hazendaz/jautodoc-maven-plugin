@@ -18,9 +18,12 @@ import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
 import org.apache.maven.api.plugin.testing.MojoTest;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugin.logging.Log;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 
 /**
  * Tests for {@link JautodocMojo} using the Maven plugin testing harness.
@@ -62,6 +65,42 @@ class JautodocMojoTest {
         Assertions.assertTrue(actual.contains("The Class Sample"), "Class comment should be added");
         Assertions.assertFalse(actual.contains("The value."), "Field comments should remain disabled by pom");
         Assertions.assertFalse(actual.contains("Do work"), "Method comments should remain disabled by pom");
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void reportsOneSummaryForChangedAndUnchangedFiles(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "public class Example {}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+        mojo.execute();
+
+        final var messages = ArgumentCaptor.forClass(CharSequence.class);
+        Mockito.verify(log, Mockito.times(2)).info(messages.capture());
+        Assertions.assertTrue(messages.getAllValues().get(0).toString().matches(
+                "Formatting: 1 file processed, 1 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
+        Assertions.assertTrue(messages.getAllValues().get(1).toString().matches(
+                "Formatting: 1 file processed, 0 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void scannerExcludesDefaultIgnoredFiles(final JautodocMojo mojo) throws Exception {
+        final var ignored = Files.createDirectories(this.tempDir.resolve(".git")).resolve("Ignored.java");
+        Files.writeString(ignored, "public class Ignored {}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+        mojo.execute();
+        final var message = ArgumentCaptor.forClass(CharSequence.class);
+        Mockito.verify(log).info(message.capture());
+        Assertions.assertTrue(message.getValue().toString().matches(
+                "Formatting: 0 files processed, 0 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
+        Assertions.assertEquals("public class Ignored {}\n", Files.readString(ignored));
     }
 
     /**

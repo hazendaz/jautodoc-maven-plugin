@@ -29,9 +29,6 @@ import org.codehaus.plexus.util.DirectoryScanner;
 @Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresProject = false)
 public class JautodocMojo extends AbstractMojo {
 
-    /** The static files comment. */
-    private static final String FILE_S = " file(s)";
-
     /** Skip run of plugin. */
     @Parameter(defaultValue = "false", alias = "skip", property = "skip")
     private boolean skip;
@@ -179,26 +176,18 @@ public class JautodocMojo extends AbstractMojo {
             files.addAll(this.addCollectionFiles(this.basedir));
         }
 
-        final var numberOfFiles = files.size();
         final var log = this.getLog();
-        log.info("Number of files to be jautodoc'd: " + numberOfFiles);
-
-        if (numberOfFiles > 0) {
-            try {
-                final var engine = new StandaloneJautodocEngine(configuration);
-                final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
-
-                // Finish processing
-                final var endClock = System.currentTimeMillis();
-
-                log.info("Successfully formatted: " + rc.getSuccessCount() + JautodocMojo.FILE_S);
-                log.info("Fail to format:         " + rc.getFailCount() + JautodocMojo.FILE_S);
-                log.info("Skipped:                " + rc.getSkippedCount() + JautodocMojo.FILE_S);
-                log.info("Read only skipped:      " + rc.getReadOnlyCount() + JautodocMojo.FILE_S);
-                log.info("Approximate time taken: " + (endClock - startClock) / 1000 + "s");
-            } catch (final RuntimeException e) {
-                throw new MojoExecutionException("Unable to process sources", e);
-            }
+        try {
+            final var engine = new StandaloneJautodocEngine(configuration,
+                    (file, error) -> log.warn("Unable to process " + file, error));
+            final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
+            final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
+            log.info("Formatting: " + rc.getProcessedCount() + (rc.getProcessedCount() == 1 ? " file" : " files")
+                    + " processed, " + rc.getModifiedCount() + " modified, " + rc.getFailCount() + " failed, "
+                    + rc.getSkippedCount() + " skipped, " + rc.getReadOnlyCount() + " read-only skipped (" + elapsed
+                    + "s)");
+        } catch (final RuntimeException e) {
+            throw new MojoExecutionException("Unable to process sources", e);
         }
 
     }

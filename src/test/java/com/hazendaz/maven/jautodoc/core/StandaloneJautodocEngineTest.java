@@ -10,10 +10,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
+import org.eclipse.jdt.core.ToolFactory;
+import org.eclipse.jdt.core.formatter.CodeFormatter;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 
 /**
  * Fixture-based golden tests for {@link StandaloneJautodocEngine}. Each test loads an {@code input.java} resource,
@@ -489,9 +494,96 @@ public class StandaloneJautodocEngineTest {
                 .process(java.util.List.of(existing, missing));
 
         Assertions.assertEquals(1, result.getSuccessCount(), "One file should succeed");
+        Assertions.assertEquals(2, result.getProcessedCount());
+        Assertions.assertEquals(1, result.getModifiedCount());
         Assertions.assertEquals(1, result.getFailCount(), "One file should fail (missing)");
         Assertions.assertEquals(0, result.getSkippedCount());
         Assertions.assertEquals(0, result.getReadOnlyCount());
+    }
+
+    @Test
+    void countsChangedAndUnchangedFilesWithoutRewritingUnchanged() throws IOException {
+        final var engine = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults());
+        final var first = this.tempDir.resolve("First.java");
+        final var second = this.tempDir.resolve("Second.java");
+        Files.writeString(first, "public class First {}\n");
+        Files.writeString(second, "public class Second {}\n");
+
+        final var allChanged = engine.process(List.of(first, second));
+        Assertions.assertEquals(2, allChanged.getProcessedCount());
+        Assertions.assertEquals(2, allChanged.getModifiedCount());
+
+        final var oldTime = java.nio.file.attribute.FileTime.fromMillis(1_000);
+        Files.setLastModifiedTime(first, oldTime);
+        Files.setLastModifiedTime(second, oldTime);
+        final var noneChanged = engine.process(List.of(first, second));
+        Assertions.assertEquals(2, noneChanged.getSuccessCount());
+        Assertions.assertEquals(0, noneChanged.getModifiedCount());
+        Assertions.assertEquals(oldTime, Files.getLastModifiedTime(first));
+        Assertions.assertEquals(oldTime, Files.getLastModifiedTime(second));
+
+        Files.writeString(second, "public class Second {}\n");
+        final var someChanged = engine.process(List.of(first, second));
+        Assertions.assertEquals(2, someChanged.getProcessedCount());
+        Assertions.assertEquals(1, someChanged.getModifiedCount());
+        Assertions.assertEquals(oldTime, Files.getLastModifiedTime(first));
+    }
+
+    @Test
+    void countsFailuresAndReadOnlySeparately() throws IOException {
+        final var unchanged = this.tempDir.resolve("Unchanged.java");
+        final var changed = this.tempDir.resolve("Changed.java");
+        final var writeFailure = this.tempDir.resolve("WriteFailure.java");
+        final var badInput = this.tempDir.resolve("BadInput.java");
+        final var readOnly = this.tempDir.resolve("ReadOnly.java");
+        final var missing = this.tempDir.resolve("Missing.java");
+        Files.writeString(changed, "public class Changed {}\n");
+        Files.writeString(writeFailure, "public class WriteFailure {}\n");
+        Files.write(badInput, new byte[] { (byte) 0xff });
+        Files.writeString(readOnly, "public class ReadOnly {}\n");
+        final var engine = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults());
+        Files.writeString(unchanged, engine.processSource("public class Unchanged {}\n"));
+
+        final List<Path> failures = new ArrayList<>();
+        final var reportingEngine = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults(),
+                (file, error) -> failures.add(file));
+        try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
+            files.when(() -> Files.isWritable(readOnly)).thenReturn(false);
+            files.when(() -> Files.writeString(Mockito.eq(writeFailure), Mockito.anyString(),
+                    Mockito.eq(StandardCharsets.UTF_8))).thenThrow(new IOException("write failed"));
+            final var result = reportingEngine
+                    .process(List.of(unchanged, changed, writeFailure, badInput, readOnly, missing));
+            Assertions.assertEquals(6, result.getProcessedCount());
+            Assertions.assertEquals(2, result.getSuccessCount());
+            Assertions.assertEquals(1, result.getModifiedCount());
+            Assertions.assertEquals(3, result.getFailCount());
+            Assertions.assertEquals(0, result.getSkippedCount());
+            Assertions.assertEquals(1, result.getReadOnlyCount());
+            Assertions.assertEquals(List.of(writeFailure, badInput, missing), failures);
+            files.verify(() -> Files.writeString(Mockito.eq(unchanged), Mockito.anyString(),
+                    Mockito.eq(StandardCharsets.UTF_8)), Mockito.never());
+        }
+        Assertions.assertEquals("public class WriteFailure {}\n", Files.readString(writeFailure));
+    }
+
+    @Test
+    void formatterFailureIsReported() throws IOException {
+        final var file = this.tempDir.resolve("Invalid.java");
+        Files.writeString(file, "class Invalid {}\n");
+        final var cfg = StandaloneJautodocEngineTest.defaults();
+        cfg.setUseEclipseFormatter(true);
+        final List<Path> failures = new ArrayList<>();
+        try (var tools = Mockito.mockStatic(ToolFactory.class, Mockito.CALLS_REAL_METHODS)) {
+            tools.when(() -> ToolFactory.createCodeFormatter(Mockito.anyMap()))
+                    .thenReturn(Mockito.mock(CodeFormatter.class));
+            final var result = new StandaloneJautodocEngine(cfg, (path, error) -> failures.add(path))
+                    .process(List.of(file));
+            Assertions.assertEquals(1, result.getProcessedCount());
+            Assertions.assertEquals(0, result.getModifiedCount());
+            Assertions.assertEquals(1, result.getFailCount());
+        }
+        Assertions.assertEquals(List.of(file), failures);
+        Assertions.assertEquals("class Invalid {}\n", Files.readString(file));
     }
 
     // =========================================================================
