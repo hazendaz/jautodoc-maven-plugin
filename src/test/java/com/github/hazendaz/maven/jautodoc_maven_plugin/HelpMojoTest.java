@@ -23,6 +23,12 @@ import org.junit.jupiter.api.Test;
 class HelpMojoTest {
 
     /**
+     * Instantiates a new help mojo test.
+     */
+    HelpMojoTest() {
+    }
+
+    /**
      * Help mojo lists available goals.
      *
      * @param mojo
@@ -77,6 +83,12 @@ class HelpMojoTest {
      * Capturing log.
      */
     private static final class CapturingLog implements Log {
+
+        /**
+         * Instantiates a new capturing log.
+         */
+        private CapturingLog() {
+        }
 
         /** The info lines. */
         private final List<String> infoLines = new ArrayList<>();

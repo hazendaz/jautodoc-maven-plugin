@@ -25,6 +25,12 @@ public class StandaloneJautodocEngineTest {
     @TempDir
     Path tempDir;
 
+    /**
+     * Instantiates a new standalone jautodoc engine test.
+     */
+    public StandaloneJautodocEngineTest() {
+    }
+
     // =========================================================================
     // Configuration factory helpers
     // =========================================================================

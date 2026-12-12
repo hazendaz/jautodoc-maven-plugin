@@ -12,6 +12,12 @@ package com.example;
 public class HeaderInput {
 
     /**
+    * Instantiates a new header input.
+    */
+    public HeaderInput() {
+    }
+
+    /**
      * Hello.
      */
     public void hello() {

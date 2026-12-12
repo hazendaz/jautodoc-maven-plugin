@@ -23,6 +23,12 @@ final class CommentTextGenerator {
     // -------------------------------------------------------------------------
 
     /**
+     * Instantiates a new comment text generator.
+     */
+    CommentTextGenerator() {
+    }
+
+    /**
      * Generate type comment.
      *
      * @param name

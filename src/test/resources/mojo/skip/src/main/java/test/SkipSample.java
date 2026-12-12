@@ -10,6 +10,9 @@ package test;
 
 public class SkipSample {
 
+    public SkipSample() {
+    }
+
     void doWork() {
     }
 

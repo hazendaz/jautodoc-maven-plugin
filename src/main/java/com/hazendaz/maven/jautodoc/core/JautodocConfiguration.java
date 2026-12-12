@@ -102,6 +102,12 @@ public final class JautodocConfiguration {
     /** Replace existing getter/setter Javadoc when deriving from field. */
     private boolean getterSetterFromFieldReplace = true;
 
+    /**
+     * Instantiates a new jautodoc configuration.
+     */
+    public JautodocConfiguration() {
+    }
+
     // =========================================================================
     // Getters & setters
     // =========================================================================

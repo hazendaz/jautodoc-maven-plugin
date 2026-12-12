@@ -28,6 +28,12 @@ class ImplicitConstructorTest {
     Path tempDir;
 
     /**
+     * Instantiates a new implicit constructor test.
+     */
+    ImplicitConstructorTest() {
+    }
+
+    /**
      * Generates compilable constructors with matching visibility.
      *
      * @throws Exception

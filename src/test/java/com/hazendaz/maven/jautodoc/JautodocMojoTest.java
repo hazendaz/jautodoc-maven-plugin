@@ -33,6 +33,12 @@ class JautodocMojoTest {
     Path tempDir;
 
     /**
+     * Instantiates a new jautodoc mojo test.
+     */
+    JautodocMojoTest() {
+    }
+
+    /**
      * Configured mojo processes sources from pom-based configuration.
      *
      * @param mojo

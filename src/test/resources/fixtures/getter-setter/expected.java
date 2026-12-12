@@ -15,6 +15,12 @@ public class GetterSetter {
     private String userName;
 
     /**
+    * Instantiates a new getter setter.
+    */
+    public GetterSetter() {
+    }
+
+    /**
      * Gets the user name.
      *
      * @return the user name

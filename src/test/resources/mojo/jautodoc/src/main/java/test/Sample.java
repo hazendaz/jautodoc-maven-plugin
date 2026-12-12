@@ -12,6 +12,9 @@ public class Sample {
 
     private String value;
 
+    public Sample() {
+    }
+
     void doWork() {
     }
 

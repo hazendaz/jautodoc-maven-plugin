@@ -24,6 +24,12 @@ public class VisibilityClass {
     private String privateField;
 
     /**
+    * Instantiates a new visibility class.
+    */
+    public VisibilityClass() {
+    }
+
+    /**
      * Public method.
      */
     public void publicMethod() {
