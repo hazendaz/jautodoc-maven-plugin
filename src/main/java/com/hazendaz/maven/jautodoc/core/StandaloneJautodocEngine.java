@@ -84,7 +84,6 @@ public final class StandaloneJautodocEngine {
         var success = 0;
         var modified = 0;
         var fail = 0;
-        var skipped = 0;
         var readOnly = 0;
 
         final var sourceProcessor = new JavaSourceProcessor(this.config);
@@ -112,7 +111,7 @@ public final class StandaloneJautodocEngine {
             }
         }
 
-        return new JautodocResult(files.size(), modified, success, fail, skipped, readOnly);
+        return new JautodocResult(files.size(), modified, success, fail, readOnly);
     }
 
     /**

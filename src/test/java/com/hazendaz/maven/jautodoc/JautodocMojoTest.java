@@ -81,10 +81,10 @@ class JautodocMojoTest {
 
         final var messages = ArgumentCaptor.forClass(CharSequence.class);
         Mockito.verify(log, Mockito.times(2)).info(messages.capture());
-        Assertions.assertTrue(messages.getAllValues().get(0).toString().matches(
-                "Formatting: 1 file processed, 1 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
-        Assertions.assertTrue(messages.getAllValues().get(1).toString().matches(
-                "Formatting: 1 file processed, 0 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
+        Assertions.assertTrue(messages.getAllValues().get(0).toString()
+                .matches("Formatting: 1 file processed, 1 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
+        Assertions.assertTrue(messages.getAllValues().get(1).toString()
+                .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
     @Test
@@ -98,8 +98,8 @@ class JautodocMojoTest {
         mojo.execute();
         final var message = ArgumentCaptor.forClass(CharSequence.class);
         Mockito.verify(log).info(message.capture());
-        Assertions.assertTrue(message.getValue().toString().matches(
-                "Formatting: 0 files processed, 0 modified, 0 failed, 0 skipped, 0 read-only skipped \\(\\d+s\\)"));
+        Assertions.assertTrue(message.getValue().toString()
+                .matches("Formatting: 0 files processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
         Assertions.assertEquals("public class Ignored {}\n", Files.readString(ignored));
     }
 

@@ -50,8 +50,8 @@ Generated Javadoc and constructors use `indentation` (`spaces` or `tabs`, defaul
 `indentationSize` (positive number of spaces per level, default `4`). Existing source indentation is not
 rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are preserved.
 
-The INFO summary reports files considered, files modified and successfully written, failures, skips,
-read-only skips, and elapsed time. Files excluded by the directory scanner are not included in these counts.
+The INFO summary reports files considered, files modified and successfully written, failures, read-only skips,
+and elapsed time. Files excluded by the directory scanner are not included in these counts.
 Unchanged files are not rewritten.
 
 For two-space indentation:

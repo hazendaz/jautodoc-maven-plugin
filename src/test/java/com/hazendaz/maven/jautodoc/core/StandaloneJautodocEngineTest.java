@@ -497,7 +497,6 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(2, result.getProcessedCount());
         Assertions.assertEquals(1, result.getModifiedCount());
         Assertions.assertEquals(1, result.getFailCount(), "One file should fail (missing)");
-        Assertions.assertEquals(0, result.getSkippedCount());
         Assertions.assertEquals(0, result.getReadOnlyCount());
     }
 
@@ -557,7 +556,6 @@ public class StandaloneJautodocEngineTest {
             Assertions.assertEquals(2, result.getSuccessCount());
             Assertions.assertEquals(1, result.getModifiedCount());
             Assertions.assertEquals(3, result.getFailCount());
-            Assertions.assertEquals(0, result.getSkippedCount());
             Assertions.assertEquals(1, result.getReadOnlyCount());
             Assertions.assertEquals(List.of(writeFailure, badInput, missing), failures);
             files.verify(() -> Files.writeString(Mockito.eq(unchanged), Mockito.anyString(),

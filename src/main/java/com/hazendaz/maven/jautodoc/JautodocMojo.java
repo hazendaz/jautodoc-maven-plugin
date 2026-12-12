@@ -184,8 +184,7 @@ public class JautodocMojo extends AbstractMojo {
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             log.info("Formatting: " + rc.getProcessedCount() + (rc.getProcessedCount() == 1 ? " file" : " files")
                     + " processed, " + rc.getModifiedCount() + " modified, " + rc.getFailCount() + " failed, "
-                    + rc.getSkippedCount() + " skipped, " + rc.getReadOnlyCount() + " read-only skipped (" + elapsed
-                    + "s)");
+                    + rc.getReadOnlyCount() + " read-only skipped (" + elapsed + "s)");
         } catch (final RuntimeException e) {
             throw new MojoExecutionException("Unable to process sources", e);
         }
