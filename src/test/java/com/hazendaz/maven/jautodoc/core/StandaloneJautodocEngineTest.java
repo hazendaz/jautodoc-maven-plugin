@@ -718,6 +718,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(0, result.getReadOnlyCount());
     }
 
+    /**
+     * Counts changed and unchanged files without rewriting unchanged.
+     *
+     * @throws IOException
+     *             the io exception
+     */
     @Test
     void countsChangedAndUnchangedFilesWithoutRewritingUnchanged() throws IOException {
         final var engine = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults());
@@ -746,6 +752,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(oldTime, Files.getLastModifiedTime(first));
     }
 
+    /**
+     * Counts failures and read only separately.
+     *
+     * @throws IOException
+     *             the io exception
+     */
     @Test
     void countsFailuresAndReadOnlySeparately() throws IOException {
         final var unchanged = this.tempDir.resolve("Unchanged.java");
@@ -782,6 +794,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals("public class WriteFailure {}\n", Files.readString(writeFailure));
     }
 
+    /**
+     * Formatter failure is reported.
+     *
+     * @throws IOException
+     *             the io exception
+     */
     @Test
     void formatterFailureIsReported() throws IOException {
         final var file = this.tempDir.resolve("Invalid.java");

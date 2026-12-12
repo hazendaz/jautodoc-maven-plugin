@@ -96,6 +96,15 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
+    /**
+     * Scanner excludes default ignored files.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     void scannerExcludesDefaultIgnoredFiles(final JautodocMojo mojo) throws Exception {
@@ -112,6 +121,15 @@ class JautodocMojoTest {
         Assertions.assertEquals("public class Ignored {}\n", Files.readString(ignored));
     }
 
+    /**
+     * Default mojo documents annotated package private test class.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     void defaultMojoDocumentsAnnotatedPackagePrivateTestClass(final JautodocMojo mojo) throws Exception {
         final var directory = this.tempDir.resolve("src/test/java");
         Files.createDirectories(directory);

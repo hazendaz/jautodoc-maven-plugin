@@ -40,11 +40,13 @@ import org.eclipse.jface.text.Document;
  */
 public final class StandaloneJautodocEngine {
 
+    /** The logger. */
     private static final System.Logger LOGGER = System.getLogger(StandaloneJautodocEngine.class.getName());
 
     /** The config. */
     private final JautodocConfiguration config;
 
+    /** The failure handler. */
     private final BiConsumer<Path, Exception> failureHandler;
 
     /**
