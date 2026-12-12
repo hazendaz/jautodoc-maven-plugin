@@ -303,6 +303,16 @@ public final class JavaSourceProcessor {
         return false;
     }
 
+    /**
+     * Has lombok constructor.
+     *
+     * @param node
+     *            the node
+     * @param cu
+     *            the cu
+     *
+     * @return true, if successful
+     */
     private static boolean hasLombokConstructor(final TypeDeclaration node, final CompilationUnit cu) {
         for (final Object modifier : node.modifiers()) {
             if (modifier instanceof Annotation annotation
@@ -314,6 +324,16 @@ public final class JavaSourceProcessor {
         return false;
     }
 
+    /**
+     * Is lombok constructor annotation.
+     *
+     * @param annotation
+     *            the annotation
+     * @param cu
+     *            the cu
+     *
+     * @return true, if successful
+     */
     private static boolean isLombokConstructorAnnotation(final Annotation annotation, final CompilationUnit cu) {
         final var name = annotation.getTypeName().getFullyQualifiedName();
         final var simpleName = name.substring(name.lastIndexOf('.') + 1);
@@ -350,6 +370,14 @@ public final class JavaSourceProcessor {
                 || cu.getPackage() != null && cu.getPackage().getName().getFullyQualifiedName().equals(packageName);
     }
 
+    /**
+     * Is lombok constructor disabled.
+     *
+     * @param annotation
+     *            the annotation
+     *
+     * @return true, if successful
+     */
     private static boolean isLombokConstructorDisabled(final Annotation annotation) {
         if (annotation instanceof NormalAnnotation normal) {
             for (final Object item : normal.values()) {

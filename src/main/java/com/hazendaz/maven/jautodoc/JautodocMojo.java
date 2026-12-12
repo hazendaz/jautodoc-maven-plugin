@@ -163,6 +163,12 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "false", property = "headerOnly")
     private boolean headerOnly;
 
+    /**
+     * Instantiates a new jautodoc mojo.
+     */
+    public JautodocMojo() {
+    }
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         // Check if plugin run should be skipped

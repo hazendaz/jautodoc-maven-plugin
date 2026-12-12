@@ -203,6 +203,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(first, Files.readString(file));
     }
 
+    /**
+     * Lombok constructors remain idempotent across executions.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")

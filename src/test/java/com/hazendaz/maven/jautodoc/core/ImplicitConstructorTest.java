@@ -133,6 +133,12 @@ class ImplicitConstructorTest {
                 diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Leaves lombok constructors to lombok.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void leavesLombokConstructorsToLombok() throws Exception {
         final var source = """
@@ -234,6 +240,12 @@ class ImplicitConstructorTest {
         }
     }
 
+    /**
+     * Leaves utility class constructors to lombok.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void leavesUtilityClassConstructorsToLombok() throws Exception {
         final var source = """
@@ -281,6 +293,9 @@ class ImplicitConstructorTest {
         }
     }
 
+    /**
+     * Recognizes wildcard imports without matching unrelated annotations.
+     */
     @Test
     void recognizesWildcardImportsWithoutMatchingUnrelatedAnnotations() {
         final var engine = new StandaloneJautodocEngine(enabled());
@@ -514,6 +529,9 @@ class ImplicitConstructorTest {
 
     /**
      * Default standalone handlers deliver each constructor warning exactly once.
+     *
+     * @throws Exception
+     *             the exception
      */
     @Test
     void defaultStandaloneHandlersLogConstructorWarningsOnce() throws Exception {

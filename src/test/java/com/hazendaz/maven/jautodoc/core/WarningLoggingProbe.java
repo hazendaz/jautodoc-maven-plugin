@@ -15,6 +15,9 @@ import java.util.List;
  */
 public final class WarningLoggingProbe {
 
+    /**
+     * Instantiates a new warning logging probe.
+     */
     private WarningLoggingProbe() {
     }
 
