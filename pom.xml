@@ -62,10 +62,10 @@
     </distributionManagement>
 
     <properties>
-        <java.version>21</java.version>
-        <java.release.version>21</java.release.version>
-        <java.test.version>21</java.test.version>
-        <java.test.release.version>21</java.test.release.version>
+        <java.version>25</java.version>
+        <java.release.version>25</java.release.version>
+        <java.test.version>25</java.test.version>
+        <java.test.release.version>25</java.test.release.version>
 
         <!-- Jacoco minimum code coverage -->
         <jacoco.minimum.coverage>0.55</jacoco.minimum.coverage>
