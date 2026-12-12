@@ -96,9 +96,9 @@ final class CommentTextGenerator {
         if (paramCount != 0) {
             return false;
         }
-        return methodName.startsWith("get") && methodName.length() > 3 && Character.isUpperCase(methodName.charAt(3))
-                || methodName.startsWith("is") && methodName.length() > 2
-                        && Character.isUpperCase(methodName.charAt(2));
+        return (methodName.startsWith("get") && methodName.length() > 3 && Character.isUpperCase(methodName.charAt(3)))
+                || (methodName.startsWith("is") && methodName.length() > 2
+                        && Character.isUpperCase(methodName.charAt(2)));
     }
 
     /**
@@ -333,7 +333,7 @@ final class CommentTextGenerator {
             if (Character.isUpperCase(c) && word.length() > 0) {
                 final var prev = word.charAt(word.length() - 1);
                 if (!Character.isUpperCase(prev)
-                        || i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1))) {
+                        || (i + 1 < name.length() && Character.isLowerCase(name.charAt(i + 1)))) {
                     // lowerToUpper transition: "myFoo" -> split before F
                     words.add(word.toString());
                     word = new StringBuilder();

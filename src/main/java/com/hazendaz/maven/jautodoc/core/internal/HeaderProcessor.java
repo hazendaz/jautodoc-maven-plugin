@@ -54,8 +54,8 @@ public final class HeaderProcessor {
             final var remainder = source.substring(existingEnd);
             // Strip only the immediately following newline(s) so we can re-add one
             var skip = 0;
-            if (skip < remainder.length() && remainder.charAt(skip) == '\n'
-                    || skip < remainder.length() && remainder.charAt(skip) == '\r') {
+            if ((skip < remainder.length() && remainder.charAt(skip) == '\n')
+                    || (skip < remainder.length() && remainder.charAt(skip) == '\r')) {
                 if (remainder.charAt(skip) == '\r' && skip + 1 < remainder.length()
                         && remainder.charAt(skip + 1) == '\n') {
                     skip += 2;

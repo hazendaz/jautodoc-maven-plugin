@@ -409,7 +409,7 @@ public final class JavaSourceProcessor {
         public boolean visit(final MethodDeclaration node) {
             // Skip methods that override/implement a parent or interface method
             if (!this.config.isCommentMethods() || !this.shouldCommentByVisibility(node.getModifiers())
-                    || this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node)) {
+                    || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
                 return false;
             }
 
