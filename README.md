@@ -53,6 +53,10 @@ rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are
 The default `complete` mode adds missing comments and fills in missing method and constructor `@param`,
 `@return`, and `@throws` tags. Existing descriptions and already-present tags are retained.
 
+The INFO summary reports files considered, files modified and successfully written, failures, read-only skips,
+and elapsed time. Files excluded by the directory scanner are not included in these counts.
+Unchanged files are not rewritten.
+
 For two-space indentation:
 
 ```xml

@@ -11,36 +11,56 @@ package com.hazendaz.maven.jautodoc.core;
  */
 public final class JautodocResult {
 
+    /** Number of files considered, including failures and read-only files. */
+    private final int processedCount;
+
+    /** Number of changed files successfully written. */
+    private final int modifiedCount;
+
     /** Number of files successfully processed (written back if changed). */
     private final int successCount;
 
-    /** Number of files that could not be found on disk. */
+    /** Number of files that could not be processed or written. */
     private final int failCount;
-
-    /** Number of files skipped due to a processing exception. */
-    private final int skippedCount;
 
     /** Number of files skipped because they were read-only. */
     private final int readOnlyCount;
 
     /**
-     * Instantiates a new jautodoc result.
+     * Creates a result with separate processed, modified and successful counts.
      *
+     * @param processedCount
+     *            files considered, including failures and read-only files
+     * @param modifiedCount
+     *            changed files successfully written
      * @param successCount
-     *            the success count
+     *            files successfully processed, including unchanged files
      * @param failCount
-     *            the fail count
-     * @param skippedCount
-     *            the skipped count
+     *            files that failed processing or writing
      * @param readOnlyCount
-     *            the read only count
+     *            files skipped because they were read-only
      */
-    public JautodocResult(final int successCount, final int failCount, final int skippedCount,
-            final int readOnlyCount) {
+    public JautodocResult(final int processedCount, final int modifiedCount, final int successCount,
+            final int failCount, final int readOnlyCount) {
+        this.processedCount = processedCount;
+        this.modifiedCount = modifiedCount;
         this.successCount = successCount;
         this.failCount = failCount;
-        this.skippedCount = skippedCount;
         this.readOnlyCount = readOnlyCount;
+    }
+
+    /**
+     * @return the number of files considered, including failures and read-only files
+     */
+    public int getProcessedCount() {
+        return this.processedCount;
+    }
+
+    /**
+     * @return the number of changed files successfully written
+     */
+    public int getModifiedCount() {
+        return this.modifiedCount;
     }
 
     /**
@@ -59,15 +79,6 @@ public final class JautodocResult {
      */
     public int getFailCount() {
         return this.failCount;
-    }
-
-    /**
-     * Gets the skipped count.
-     *
-     * @return the skipped count
-     */
-    public int getSkippedCount() {
-        return this.skippedCount;
     }
 
     /**

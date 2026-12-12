@@ -10,12 +10,15 @@ import com.hazendaz.maven.jautodoc.core.internal.HeaderProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
@@ -37,8 +40,12 @@ import org.eclipse.jface.text.Document;
  */
 public final class StandaloneJautodocEngine {
 
+    private static final System.Logger LOGGER = System.getLogger(StandaloneJautodocEngine.class.getName());
+
     /** The config. */
     private final JautodocConfiguration config;
+
+    private final BiConsumer<Path, Exception> failureHandler;
 
     /**
      * Instantiates a new standalone jautodoc engine.
@@ -47,7 +54,22 @@ public final class StandaloneJautodocEngine {
      *            the config
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config) {
+        this(config, (file, error) -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING,
+                "Unable to process " + file, error));
+    }
+
+    /**
+     * Creates an engine with a handler for individual file failures.
+     *
+     * @param config
+     *            the configuration
+     * @param failureHandler
+     *            receives the file and cause of each failure
+     */
+    public StandaloneJautodocEngine(final JautodocConfiguration config,
+            final BiConsumer<Path, Exception> failureHandler) {
         this.config = config;
+        this.failureHandler = java.util.Objects.requireNonNull(failureHandler);
     }
 
     /**
@@ -60,35 +82,36 @@ public final class StandaloneJautodocEngine {
      */
     public JautodocResult process(final List<Path> files) {
         var success = 0;
+        var modified = 0;
         var fail = 0;
-        var skipped = 0;
         var readOnly = 0;
 
         final var sourceProcessor = new JavaSourceProcessor(this.config);
 
         for (final Path file : files) {
-            if (!Files.exists(file)) {
-                fail++;
-                continue;
-            }
-            if (!Files.isWritable(file)) {
-                readOnly++;
-                continue;
-            }
             try {
+                if (!Files.exists(file)) {
+                    throw new NoSuchFileException(file.toString());
+                }
+                if (!Files.isWritable(file)) {
+                    readOnly++;
+                    continue;
+                }
                 final var original = Files.readString(file, StandardCharsets.UTF_8);
                 final var result = this.processSource(original, sourceProcessor, file);
 
                 if (!result.equals(original)) {
                     Files.writeString(file, result, StandardCharsets.UTF_8);
+                    modified++;
                 }
                 success++;
-            } catch (final Exception e) {
-                skipped++;
+            } catch (final IOException | RuntimeException e) {
+                fail++;
+                this.failureHandler.accept(file, e);
             }
         }
 
-        return new JautodocResult(success, fail, skipped, readOnly);
+        return new JautodocResult(files.size(), modified, success, fail, readOnly);
     }
 
     /**
@@ -153,13 +176,13 @@ public final class StandaloneJautodocEngine {
         final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT, source, 0, source.length(), 0,
                 SourceFormatting.lineSeparator(source));
         if (edit == null) {
-            return source;
+            throw new IllegalStateException("Eclipse formatter could not format the source");
         }
         final var doc = new Document(source);
         try {
             edit.apply(doc);
         } catch (final BadLocationException e) {
-            return source;
+            throw new IllegalStateException("Eclipse formatter produced an invalid edit", e);
         }
         return doc.get();
     }
