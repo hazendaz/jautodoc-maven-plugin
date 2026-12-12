@@ -307,10 +307,28 @@ class ImplicitConstructorTest {
                 class Unknown extends MissingBase {
                 }
                 """;
-        final var result = new StandaloneJautodocEngine(enabled()).processSource(source);
+        final List<String> warnings = new ArrayList<>();
+        final var engine = new StandaloneJautodocEngine(enabled(), (file, error) -> Assertions.fail(error), List.of(),
+                warnings::add);
+        final var result = engine.processSource(source);
         Assertions.assertFalse(result.contains("Bad()"));
         Assertions.assertFalse(result.contains("AlsoBad()"));
         Assertions.assertFalse(result.contains("Unknown()"));
+        Assertions
+                .assertTrue(
+                        warnings.stream().anyMatch(warning -> warning.contains("Unknown")
+                                && warning.contains("MissingBase") && warning.contains("cannot be resolved")),
+                        warnings.toString());
+        Assertions.assertTrue(
+                warnings.stream()
+                        .anyMatch(warning -> warning.contains("AlsoBad")
+                                && warning.contains("invalid implicit superclass constructor call")),
+                warnings.toString());
+        Assertions.assertTrue(
+                warnings.stream()
+                        .anyMatch(warning -> warning.contains("Bad in")
+                                && warning.contains("invalid implicit superclass constructor call")),
+                warnings.toString());
     }
 
     /**

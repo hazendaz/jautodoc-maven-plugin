@@ -262,11 +262,11 @@ Generated constructors match the class’s accessibility. They are inserted afte
 when there are no fields, or at the end when neither exists. If methods precede fields, the last field still determines
 the insertion point; existing declarations are not reordered.
 
-For constructor safety, superclass resolution uses the JDK and Java sources found in the inferred source root for the
-file. The engine does not receive the Maven project classpath or other source roots. Classes whose superclass cannot
-be resolved, or whose implicit super-constructor call would be invalid (for example, because a superclass requires
-arguments or has an inaccessible constructor), are skipped with a warning. A class can therefore be skipped even if
-its superclass is available elsewhere in the Maven project.
+For constructor safety, the Maven goal resolves the project compile classpath, including provided dependencies, and
+uses it along with the JDK and Java sources in the inferred source root for the file. The standalone engine uses the
+JDK and inferred source root unless supplied an explicit classpath. Other source roots are not searched. Classes whose
+superclass cannot be resolved, or whose implicit super-constructor call would be invalid (for example, because a
+superclass requires arguments or has an inaccessible constructor), are skipped with distinct warnings.
 
 ### File scanning, writes, and errors
 
