@@ -11,23 +11,32 @@ import com.hazendaz.maven.jautodoc.core.JautodocMode;
 import com.hazendaz.maven.jautodoc.core.StandaloneJautodocEngine;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.DirectoryScanner;
 
 /**
  * The Class JautodocMojo.
  */
-@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresProject = false)
+@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresProject = false, requiresDependencyResolution = ResolutionScope.COMPILE)
 public class JautodocMojo extends AbstractMojo {
+
+    /** The project whose compile classpath is used for source analysis. */
+    @Parameter(defaultValue = "${project}", readonly = true)
+    private MavenProject project;
 
     /** Skip run of plugin. */
     @Parameter(defaultValue = "false", alias = "skip", property = "skip")
@@ -178,13 +187,23 @@ public class JautodocMojo extends AbstractMojo {
 
         final var log = this.getLog();
         try {
+            final List<String> classpath = new ArrayList<>();
+            if (this.generateImplicitConstructors && this.project != null) {
+                classpath.addAll(this.project.getCompileClasspathElements());
+                final var outputDirectory = this.project.getBuild().getOutputDirectory();
+                if (outputDirectory != null && Files.notExists(Path.of(outputDirectory))) {
+                    classpath.remove(outputDirectory);
+                }
+            }
             final var engine = new StandaloneJautodocEngine(configuration,
-                    (file, error) -> log.warn("Unable to process " + file, error));
+                    (file, error) -> log.warn("Unable to process " + file, error), classpath, log::warn);
             final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             log.info("Formatting: " + rc.getProcessedCount() + (rc.getProcessedCount() == 1 ? " file" : " files")
                     + " processed, " + rc.getModifiedCount() + " modified, " + rc.getFailCount() + " failed, "
                     + rc.getReadOnlyCount() + " read-only skipped (" + elapsed + "s)");
+        } catch (final DependencyResolutionRequiredException e) {
+            throw new MojoExecutionException("Unable to resolve the project compile classpath for source analysis", e);
         } catch (final RuntimeException e) {
             throw new MojoExecutionException("Unable to process sources", e);
         }

@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
@@ -49,6 +50,12 @@ public final class StandaloneJautodocEngine {
     /** The failure handler. */
     private final BiConsumer<Path, Exception> failureHandler;
 
+    /** The source-analysis classpath. */
+    private final List<String> classpath;
+
+    /** The source-analysis warning handler. */
+    private final Consumer<String> warningHandler;
+
     /**
      * Instantiates a new standalone jautodoc engine.
      *
@@ -70,8 +77,29 @@ public final class StandaloneJautodocEngine {
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler) {
+        this(config, failureHandler, List.of(),
+                message -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING, message));
+    }
+
+    /**
+     * Creates an engine with an explicit source-analysis classpath and warning handler.
+     *
+     * @param config
+     *            the configuration
+     * @param failureHandler
+     *            receives the file and cause of each failure
+     * @param classpath
+     *            classpath entries for resolving source types
+     * @param warningHandler
+     *            receives constructor-generation warnings
+     */
+    public StandaloneJautodocEngine(final JautodocConfiguration config,
+            final BiConsumer<Path, Exception> failureHandler, final List<String> classpath,
+            final Consumer<String> warningHandler) {
         this.config = config;
         this.failureHandler = java.util.Objects.requireNonNull(failureHandler);
+        this.classpath = List.copyOf(classpath);
+        this.warningHandler = java.util.Objects.requireNonNull(warningHandler);
     }
 
     /**
@@ -88,7 +116,7 @@ public final class StandaloneJautodocEngine {
         var fail = 0;
         var readOnly = 0;
 
-        final var sourceProcessor = new JavaSourceProcessor(this.config);
+        final var sourceProcessor = new JavaSourceProcessor(this.config, this.classpath, this.warningHandler);
 
         for (final Path file : files) {
             try {
@@ -125,7 +153,8 @@ public final class StandaloneJautodocEngine {
      * @return the string
      */
     public String processSource(final String source) {
-        return this.processSource(source, new JavaSourceProcessor(this.config), null);
+        return this.processSource(source, new JavaSourceProcessor(this.config, this.classpath, this.warningHandler),
+                null);
     }
 
     // -------------------------------------------------------------------------

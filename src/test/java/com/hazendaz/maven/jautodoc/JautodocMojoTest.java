@@ -12,13 +12,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
 import org.apache.maven.api.plugin.testing.MojoTest;
+import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.DefaultArtifact;
+import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.artifact.handler.DefaultArtifactHandler;
+import org.apache.maven.model.Build;
+import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.Log;
+import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -218,6 +228,152 @@ class JautodocMojoTest {
         Assertions.assertTrue(first.contains("Plain()"), first);
         mojo.execute();
         Assertions.assertEquals(first, Files.readString(file));
+    }
+
+    /**
+     * Disabled constructor generation does not request the compile classpath from the project.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void disabledConstructorGenerationDoesNotConstructClasspath(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example extends MissingBase {}\n");
+        final var project = Mockito.mock(MavenProject.class);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Mockito.verify(project, Mockito.never()).getCompileClasspathElements();
+        Assertions.assertFalse(Files.readString(file).contains("Example()"));
+    }
+
+    /**
+     * Constructor warnings are delivered once through Maven logging, not system logging.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void constructorWarningsUseMavenLoggingOnce(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, """
+                class Missing extends MissingBase {}
+                class Hidden { private Hidden() {} }
+                class Invalid extends Hidden {}
+                """);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+        mojo.execute();
+        final var warnings = ArgumentCaptor.forClass(CharSequence.class);
+        Mockito.verify(log, Mockito.times(2)).warn(warnings.capture());
+        Assertions.assertEquals(1, warnings.getAllValues().stream()
+                .filter(warning -> warning.toString().contains("superclass MissingBase cannot be resolved")).count());
+        Assertions.assertEquals(1,
+                warnings.getAllValues().stream()
+                        .filter(warning -> warning.toString().contains("invalid implicit superclass constructor call"))
+                        .count());
+    }
+
+    /**
+     * Resolves a provided Maven API dependency using the compile classpath.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc", pom = "src/test/resources/mojo/provided/pom.xml")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void providedDependencyIsAvailableForConstructorAnalysis(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("ExampleMojo.java");
+        Files.writeString(file, """
+                import org.apache.maven.plugin.AbstractMojo;
+                public class ExampleMojo extends AbstractMojo {
+                    public void execute() {}
+                }
+                """);
+        final var jar = Path.of(AbstractMojo.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                .toFile();
+        final var handler = new DefaultArtifactHandler("jar");
+        handler.setAddedToClasspath(true);
+        final org.apache.maven.model.Model model;
+        try (var reader = Files.newBufferedReader(Path.of("src/test/resources/mojo/provided/pom.xml"))) {
+            model = new MavenXpp3Reader().read(reader);
+        }
+        final var dependency = model.getDependencies().get(0);
+        Assertions.assertEquals(Artifact.SCOPE_PROVIDED, dependency.getScope());
+        final var artifact = new DefaultArtifact(dependency.getGroupId(), dependency.getArtifactId(),
+                dependency.getVersion(), dependency.getScope(), "jar", null, handler);
+        artifact.setFile(jar);
+        final var project = new MavenProject(model);
+        final var build = new Build();
+        build.setOutputDirectory(this.tempDir.resolve("target/classes").toString());
+        project.setBuild(build);
+        project.setArtifacts(Set.of(artifact));
+        Assertions.assertTrue(project.getCompileClasspathElements().contains(jar.toString()));
+        Assertions.assertFalse(project.getRuntimeClasspathElements().contains(jar.toString()));
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        final var result = Files.readString(file);
+        Assertions.assertTrue(result.contains("public ExampleMojo()"), result);
+        Mockito.verify(log, Mockito.never()).warn(Mockito.any(CharSequence.class));
+        mojo.execute();
+        Assertions.assertEquals(result, Files.readString(file));
+    }
+
+    /**
+     * The generated descriptor asks Maven to resolve compile dependencies.
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    void descriptorRequestsCompileDependencyResolution() throws Exception {
+        final var descriptor = Files.readString(Path.of("target/classes/META-INF/maven/plugin.xml"));
+        final var goal = descriptor.substring(descriptor.indexOf("<goal>jautodoc</goal>"));
+        Assertions.assertTrue(goal.substring(0, goal.indexOf("</mojo>"))
+                .contains("<requiresDependencyResolution>compile</requiresDependencyResolution>"));
+    }
+
+    /**
+     * Missing classpath artifacts fail explicitly.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void reportsCompileClasspathResolutionFailure(final JautodocMojo mojo) throws Exception {
+        final var artifact = Mockito.mock(Artifact.class);
+        final var project = Mockito.mock(MavenProject.class);
+        final var resolutionFailure = new DependencyResolutionRequiredException(artifact);
+        Mockito.when(project.getCompileClasspathElements()).thenThrow(resolutionFailure);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var error = Assertions.assertThrows(MojoExecutionException.class, mojo::execute);
+        Assertions.assertTrue(error.getMessage().contains("compile classpath"), error.getMessage());
     }
 
     /**

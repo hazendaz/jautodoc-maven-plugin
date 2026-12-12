@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
@@ -68,6 +69,10 @@ public final class JavaSourceProcessor {
     private final JautodocConfiguration config;
     /** The generator. */
     private final CommentTextGenerator generator;
+    /** The source-analysis classpath. */
+    private final List<String> classpath;
+    /** The constructor warning handler. */
+    private final Consumer<String> warningHandler;
 
     /**
      * Instantiates a new java source processor.
@@ -76,8 +81,25 @@ public final class JavaSourceProcessor {
      *            the config
      */
     public JavaSourceProcessor(final JautodocConfiguration config) {
+        this(config, List.of(), message -> JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING, message));
+    }
+
+    /**
+     * Creates a processor with an explicit source-analysis classpath and warning handler.
+     *
+     * @param config
+     *            the configuration
+     * @param classpath
+     *            classpath entries for resolving source types
+     * @param warningHandler
+     *            receives constructor-generation warnings
+     */
+    public JavaSourceProcessor(final JautodocConfiguration config, final List<String> classpath,
+            final Consumer<String> warningHandler) {
         this.config = config;
         this.generator = new CommentTextGenerator();
+        this.classpath = List.copyOf(classpath);
+        this.warningHandler = java.util.Objects.requireNonNull(warningHandler);
     }
 
     /**
@@ -193,7 +215,7 @@ public final class JavaSourceProcessor {
         parser.setUnitName(unitName);
         final var roots = sourceRoot == null ? null : new String[] { sourceRoot.toString() };
         final var encodings = roots == null ? null : new String[] { StandardCharsets.UTF_8.name() };
-        parser.setEnvironment(null, roots, encodings, true);
+        parser.setEnvironment(this.classpath.toArray(new String[0]), roots, encodings, true);
         parser.setResolveBindings(true);
         parser.setCompilerOptions(options);
         final var cu = (CompilationUnit) parser.createAST(null);
@@ -208,15 +230,15 @@ public final class JavaSourceProcessor {
                     return true;
                 }
                 if (JavaSourceProcessor.hasUnresolvedSuperclass(node)) {
-                    JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING,
-                            "Skipping constructor for {0} in {1}: superclass cannot be resolved",
-                            node.getName().getIdentifier(), unitName);
+                    JavaSourceProcessor.this.warningHandler.accept("Skipping constructor for "
+                            + node.getName().getIdentifier() + " in " + unitName + ": superclass "
+                            + node.getSuperclassType() + " cannot be resolved; check the source-analysis classpath");
                     return true;
                 }
                 if (JavaSourceProcessor.hasInvalidDefault(cu, node)) {
-                    JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING,
-                            "Skipping constructor for {0} in {1}: invalid implicit superclass constructor call",
-                            node.getName().getIdentifier(), unitName);
+                    JavaSourceProcessor.this.warningHandler
+                            .accept("Skipping constructor for " + node.getName().getIdentifier() + " in " + unitName
+                                    + ": invalid implicit superclass constructor call");
                     return true;
                 }
 
