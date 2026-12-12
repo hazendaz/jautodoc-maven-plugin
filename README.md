@@ -22,7 +22,7 @@ Example Usage
     <artifactId>jautodoc-maven-plugin</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <configuration>
-        -- TBD --
+        <generateImplicitConstructors>true</generateImplicitConstructors>
     </configuration>
     <executions>
         <execution>
@@ -34,6 +34,14 @@ Example Usage
     </executions>
 </plugin>
 ```
+
+`generateImplicitConstructors` defaults to `false`. When enabled, it adds documented no-argument constructors for
+eligible classes that otherwise rely on Java's implicit default constructor, avoiding the Javadoc default-constructor
+warning. Type and method commenting, the class visibility filter, and `createDummyComment` must be enabled; `headerOnly`
+disables generation. Existing constructors, interfaces, annotations, enums, and records are left unchanged. Classes
+are skipped with a warning if JDT detects an invalid implicit superclass call or cannot resolve their superclass. JDT resolves sibling
+sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
+otherwise eligible subclasses may be skipped.
 
 This project is a work in progress based off jautodoc using public eclipse api's.  Parts of code needed rewritten due to jautodoc not being in central and hard requirement on eclipse workspace.  This project does not require the eclipse workspace.
 

@@ -82,6 +82,22 @@ class JautodocMojoTest {
         Assertions.assertEquals(before, after, "Skip should leave source files unchanged");
     }
 
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void constructorOptionIsPassedToEngine(final JautodocMojo mojo) throws Exception {
+        final var basedir = this.tempDir.resolve("constructor");
+        Files.createDirectories(basedir);
+        final var file = basedir.resolve("Example.java");
+        Files.writeString(file, "public class Example {\n}\n");
+        JautodocMojoTest.setField(mojo, "basedir", basedir.toFile());
+        mojo.execute();
+        final var first = Files.readString(file);
+        Assertions.assertTrue(first.contains("public Example()"));
+        mojo.execute();
+        Assertions.assertEquals(first, Files.readString(file));
+    }
+
     /**
      * Copy project into temp dir.
      *

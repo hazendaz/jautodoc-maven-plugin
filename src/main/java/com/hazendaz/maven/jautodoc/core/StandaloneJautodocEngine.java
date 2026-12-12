@@ -75,7 +75,7 @@ public final class StandaloneJautodocEngine {
             }
             try {
                 final var original = Files.readString(file, StandardCharsets.UTF_8);
-                final var result = this.processSource(original, sourceProcessor);
+                final var result = this.processSource(original, sourceProcessor, file);
 
                 if (!result.equals(original)) {
                     Files.writeString(file, result, StandardCharsets.UTF_8);
@@ -98,7 +98,7 @@ public final class StandaloneJautodocEngine {
      * @return the string
      */
     public String processSource(final String source) {
-        return this.processSource(source, new JavaSourceProcessor(this.config));
+        return this.processSource(source, new JavaSourceProcessor(this.config), null);
     }
 
     // -------------------------------------------------------------------------
@@ -112,17 +112,19 @@ public final class StandaloneJautodocEngine {
      *            the source
      * @param sourceProcessor
      *            the source processor
+     * @param file
+     *            the source file, or null for in-memory sources
      *
      * @return the string
      */
-    private String processSource(final String source, final JavaSourceProcessor sourceProcessor) {
+    private String processSource(final String source, final JavaSourceProcessor sourceProcessor, final Path file) {
         var result = source;
 
         // 1. Header
         result = HeaderProcessor.process(result, this.config);
 
         // 2. Javadoc
-        result = sourceProcessor.process(result);
+        result = sourceProcessor.process(result, file);
 
         // 3. Eclipse formatter (optional)
         if (this.config.isUseEclipseFormatter()) {

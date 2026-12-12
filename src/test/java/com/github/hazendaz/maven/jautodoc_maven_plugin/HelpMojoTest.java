@@ -66,6 +66,7 @@ class HelpMojoTest {
         final String info = log.info();
         Assertions.assertTrue(info.contains("Available parameters:"), "Detailed help should show parameters");
         Assertions.assertTrue(info.contains("commentFields"), "Main mojo parameters should be listed");
+        Assertions.assertTrue(info.contains("generateImplicitConstructors"), "Constructor option should be listed");
         Assertions.assertTrue(info.contains("skip"), "Skip parameter should be listed");
     }
 
