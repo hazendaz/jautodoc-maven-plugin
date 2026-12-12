@@ -64,6 +64,21 @@ class JautodocMojoTest {
         Assertions.assertFalse(actual.contains("Do work"), "Method comments should remain disabled by pom");
     }
 
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void defaultMojoDocumentsAnnotatedPackagePrivateTestClass(final JautodocMojo mojo) throws Exception {
+        final var directory = this.tempDir.resolve("src/test/java");
+        Files.createDirectories(directory);
+        final var file = directory.resolve("HelpMojoTest.java");
+        final var source = "@MojoTest\nclass HelpMojoTest {\n\n}\n";
+        Files.writeString(file, source);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        Assertions.assertEquals("/**\n * The Class HelpMojoTest.\n */\n" + source, Files.readString(file));
+    }
+
     /**
      * Skip parameter leaves sources unchanged.
      *

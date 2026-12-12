@@ -819,13 +819,17 @@ public final class JavaSourceProcessor {
             final Set<String> presentParams = new HashSet<>();
             final Set<String> presentThrows = new HashSet<>();
             var hasReturn = false;
+            var hasDescription = false;
+            var hasBlockTags = false;
 
             for (final Object obj : existing.tags()) {
                 final var tag = (TagElement) obj;
                 final var tagName = tag.getTagName();
                 if (tagName == null) {
+                    hasDescription |= !tag.fragments().isEmpty();
                     continue;
                 }
+                hasBlockTags = true;
                 if ("@param".equals(tagName) && !tag.fragments().isEmpty()) {
                     final var first = tag.fragments().get(0);
                     if (first instanceof SimpleName simpleName) {
@@ -864,15 +868,47 @@ public final class JavaSourceProcessor {
                 return;
             }
 
-            // Insert missing tags just before the closing */
+            // Replace the closing line's indentation instead of leaving it on a blank line.
             final var indent = this.formatting.indent(node);
             final var closePos = existing.getStartPosition() + existing.getLength() - 2; // points at '*' of '*/'
-            final var sb = new StringBuilder();
-            for (final String line : missing) {
-                sb.append(this.lineSeparator).append(indent).append(" * ").append(line);
+            final var closeLineStart = this.lineStartOffset(closePos);
+            final var closingOnOwnLine = this.source.substring(closeLineStart, closePos).isBlank();
+            var editStart = closePos;
+            if (closingOnOwnLine) {
+                editStart = closeLineStart;
+            } else {
+                while (editStart > existing.getStartPosition() + 3
+                        && (this.source.charAt(editStart - 1) == ' ' || this.source.charAt(editStart - 1) == '\t')) {
+                    editStart--;
+                }
             }
-            sb.append(this.lineSeparator).append(indent).append(' ');
-            this.edits.add(new JavadocEdit(closePos, 0, sb.toString()));
+            final var sb = new StringBuilder();
+            if (!closingOnOwnLine) {
+                sb.append(this.lineSeparator);
+            }
+            if (!hasBlockTags && hasDescription) {
+                final var previousEnd = closingOnOwnLine ? closeLineStart : editStart;
+                var previousStart = previousEnd;
+                if (closingOnOwnLine && previousStart > 0 && this.source.charAt(previousStart - 1) == '\n') {
+                    previousStart--;
+                }
+                if (closingOnOwnLine && previousStart > 0 && this.source.charAt(previousStart - 1) == '\r') {
+                    previousStart--;
+                }
+                final var previousLineStart = this.lineStartOffset(previousStart);
+                final var previousLine = this.source.substring(previousLineStart, previousStart).trim();
+                if (closingOnOwnLine && previousLine.isEmpty()) {
+                    editStart = previousLineStart;
+                    sb.append(indent).append(" *").append(this.lineSeparator);
+                } else if (!"*".equals(previousLine)) {
+                    sb.append(indent).append(" *").append(this.lineSeparator);
+                }
+            }
+            for (final String line : missing) {
+                sb.append(indent).append(" * ").append(line).append(this.lineSeparator);
+            }
+            sb.append(indent).append(' ');
+            this.edits.add(new JavadocEdit(editStart, closePos - editStart, sb.toString()));
         }
 
         // -------------------------------------------------------------------------

@@ -50,6 +50,9 @@ Generated Javadoc and constructors use `indentation` (`spaces` or `tabs`, defaul
 `indentationSize` (positive number of spaces per level, default `4`). Existing source indentation is not
 rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are preserved.
 
+The default `complete` mode adds missing comments and fills in missing method and constructor `@param`,
+`@return`, and `@throws` tags. Existing descriptions and already-present tags are retained.
+
 For two-space indentation:
 
 ```xml
@@ -73,5 +76,4 @@ This is under beta until parity between the eclipse plugin and this plugin can b
 
 Outstanding issues
 - The auto generated content is not the same currently.
-- Adding to existing javadocs currently not supported.
 - But with listeners and 'get' styled tests currently do not occur here like with jautodoc but making mention so it doesn't pop up later.
