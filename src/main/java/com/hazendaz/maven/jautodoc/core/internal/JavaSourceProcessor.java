@@ -236,7 +236,16 @@ public final class JavaSourceProcessor {
                 tag.fragments().add(text);
                 javadoc.tags().add(tag);
                 constructor.setJavadoc(javadoc);
-                rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY).insertFirst(constructor, null);
+                final var declarations = rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY);
+                final var fields = node.getFields();
+                final var methods = node.getMethods();
+                if (fields.length > 0) {
+                    declarations.insertAfter(constructor, fields[fields.length - 1], null);
+                } else if (methods.length > 0) {
+                    declarations.insertBefore(constructor, methods[0], null);
+                } else {
+                    declarations.insertLast(constructor, null);
+                }
                 return true;
             }
         });
