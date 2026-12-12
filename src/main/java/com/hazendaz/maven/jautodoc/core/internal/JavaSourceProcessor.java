@@ -239,17 +239,6 @@ public final class JavaSourceProcessor {
                 rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY).insertFirst(constructor, null);
                 return true;
             }
-
-            // Match the Javadoc visitor, which does not traverse methods or fields.
-            @Override
-            public boolean visit(final MethodDeclaration node) {
-                return false;
-            }
-
-            @Override
-            public boolean visit(final FieldDeclaration node) {
-                return false;
-            }
         });
         final var document = new Document(source);
         try {
@@ -455,7 +444,7 @@ public final class JavaSourceProcessor {
         public boolean visit(final FieldDeclaration node) {
             if (!this.config.isCommentFields() || !this.shouldCommentByVisibility(node.getModifiers())
                     || node.fragments().isEmpty()) {
-                return false;
+                return true;
             }
             final var first = (VariableDeclarationFragment) node.fragments().get(0);
             final var fieldName = first.getName().getIdentifier();
@@ -464,7 +453,7 @@ public final class JavaSourceProcessor {
                 desc = "TODO " + desc;
             }
             this.addJavadocEdit(node, desc, List.of());
-            return false;
+            return true;
         }
 
         // ---- Method / constructor declarations ----
@@ -474,7 +463,7 @@ public final class JavaSourceProcessor {
             // Skip methods that override/implement a parent or interface method
             if (!this.config.isCommentMethods() || !this.shouldCommentByVisibility(node.getModifiers())
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
-                return false;
+                return true;
             }
 
             final var name = node.getName().getIdentifier();
@@ -484,10 +473,10 @@ public final class JavaSourceProcessor {
 
             // Apply getter/setter filters
             if (this.config.isGetterSetterOnly() && !isGetter && !isSetter && !node.isConstructor()) {
-                return false;
+                return true;
             }
             if (this.config.isExcludeGetterSetter() && (isGetter || isSetter)) {
-                return false;
+                return true;
             }
 
             // Build description
@@ -500,7 +489,7 @@ public final class JavaSourceProcessor {
             final var tags = this.buildMethodTags(node, isGetter);
 
             this.addJavadocEdit(node, desc, tags);
-            return false;
+            return true;
         }
 
         // -------------------------------------------------------------------------

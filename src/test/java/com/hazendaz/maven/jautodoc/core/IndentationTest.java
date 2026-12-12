@@ -6,13 +6,25 @@
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
+
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 import javax.tools.ToolProvider;
 
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -115,5 +127,344 @@ class IndentationTest {
         final var formatted = engine.processSource("class Example {\nint value;\n}\n");
         Assertions.assertTrue(formatted.contains("\n  int value;"), formatted);
         Assertions.assertFalse(formatted.contains("\t"), formatted);
+    }
+
+    @Test
+    void localDeclarationsAccountForEnclosingMethodBlocks() {
+        final var source = """
+                class Example {
+                    void outer() {
+                        if (true) {
+                            class Local {
+                                int value;
+                                void run() {
+                                    class Nested {
+                                        int nestedValue;
+                                        void nestedRun() {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                """;
+        final var parser = ASTParser.newParser(AST.JLS21);
+        parser.setSource(source.toCharArray());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        final var unit = (CompilationUnit) parser.createAST(null);
+        for (final var style : new String[] { "spaces", "tabs" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation(style);
+            final var formatting = new SourceFormatting(config);
+            final Map<String, String> indentation = new HashMap<>();
+            unit.accept(new ASTVisitor() {
+                @Override
+                public boolean visit(final TypeDeclaration node) {
+                    indentation.put(node.getName().getIdentifier(), formatting.indent(node));
+                    return true;
+                }
+
+                @Override
+                public boolean visit(final FieldDeclaration node) {
+                    final var field = (VariableDeclarationFragment) node.fragments().get(0);
+                    indentation.put(field.getName().getIdentifier(), formatting.indent(node));
+                    return true;
+                }
+
+                @Override
+                public boolean visit(final MethodDeclaration node) {
+                    indentation.put(node.getName().getIdentifier(), formatting.indent(node));
+                    return true;
+                }
+            });
+            final var indent = "spaces".equals(style) ? "    " : "\t";
+            Assertions.assertEquals(Map.of("Example", "", "outer", indent, "Local", indent.repeat(3), "value",
+                    indent.repeat(4), "run", indent.repeat(4), "Nested", indent.repeat(5), "nestedValue",
+                    indent.repeat(6), "nestedRun", indent.repeat(6)), indentation);
+        }
+    }
+
+    @Test
+    void initializerLocalClassesPreserveSourceAndGenerateCompilableStableJavadoc() throws Exception {
+        final var source = "/** Outer. */\n" + "class Example {\n" + "\tstatic {\n" + "    if (true) {\n"
+                + "\t\tclass Local {\n" + "      int value;\n" + "\t\t\tvoid run() {}\n" + "      {\n"
+                + "\t\t\t\tclass Nested {\n" + "          int nestedValue;\n" + "\t\t\t\t\tvoid nestedRun() {}\n"
+                + "        }\n" + "      }\n" + "    }\n" + "  }\n" + "\t}\n" + "}\n";
+        for (final var style : new String[] { "spaces", "tabs" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation(style);
+            final var indent = "spaces".equals(style) ? "    " : "\t";
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+            final var comments = new String[] {
+                    indent.repeat(3) + "/**\n" + indent.repeat(3) + " * The Class Local.\n" + indent.repeat(3)
+                            + " */\n",
+                    indent.repeat(4) + "/** The value. */\n",
+                    indent.repeat(4) + "/**\n" + indent.repeat(4) + " * Run.\n" + indent.repeat(4) + " */\n",
+                    indent.repeat(5) + "/**\n" + indent.repeat(5) + " * The Class Nested.\n" + indent.repeat(5)
+                            + " */\n",
+                    indent.repeat(6) + "/** The nested value. */\n",
+                    indent.repeat(6) + "/**\n" + indent.repeat(6) + " * Nested run.\n" + indent.repeat(6) + " */\n" };
+            var original = result;
+            for (final var comment : comments) {
+                Assertions.assertTrue(original.contains(comment), result);
+                original = original.replace(comment, "");
+            }
+            Assertions.assertEquals(source, original);
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Example.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void documentsMethodLocalAndAnonymousClassesWithIndentedConstructors() throws Exception {
+        final var source = """
+                class Example {
+                    Object instance = new Object() {
+                        int anonymousValue;
+                        void anonymousMethod() {
+                            class InAnonymous {
+                                int localValue;
+                                void localMethod() {}
+                            }
+                        }
+                        class InField {}
+                    };
+                    void outer() {
+                        if (true) {
+                            class Local {
+                                int value;
+                                void run() {
+                                    Object object = new Object() {
+                                        int deepValue;
+                                        void deepMethod() {}
+                                    };
+                                    class Nested {
+                                        int nestedValue;
+                                        void nestedMethod() {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                """;
+        for (final var indent : new String[] { "    ", "  ", "\t" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation("\t".equals(indent) ? "tabs" : "spaces");
+            config.setIndentationSize("  ".equals(indent) ? 2 : 4);
+            config.setGenerateImplicitConstructors(true);
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+
+            assertComment(result, indent, 2, "The anonymous value.");
+            assertComment(result, indent, 2, "Anonymous method.");
+            assertComment(result, indent, 3, "The Class InAnonymous.");
+            assertComment(result, indent, 4, "The local value.");
+            assertComment(result, indent, 4, "Local method.");
+            assertConstructor(result, indent, 4, "InAnonymous", "in anonymous");
+            assertComment(result, indent, 2, "The Class InField.");
+            assertConstructor(result, indent, 3, "InField", "in field");
+            assertComment(result, indent, 3, "The Class Local.");
+            assertComment(result, indent, 4, "The value.");
+            assertComment(result, indent, 4, "Run.");
+            assertConstructor(result, indent, 4, "Local", "local");
+            assertComment(result, indent, 6, "The deep value.");
+            assertComment(result, indent, 6, "Deep method.");
+            assertComment(result, indent, 5, "The Class Nested.");
+            assertComment(result, indent, 6, "The nested value.");
+            assertComment(result, indent, 6, "Nested method.");
+            assertConstructor(result, indent, 6, "Nested", "nested");
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Example.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void nestedDeclarationsAreVisitedWhenTheirEnclosingMembersAreFiltered() {
+        final var config = new JautodocConfiguration();
+        config.setVisibilityPrivate(false);
+        final var source = """
+                class Example {
+                    private Object hidden = new Object() {
+                        int value;
+                    };
+                    @Override
+                    public String toString() {
+                        class Local {
+                            int nestedValue;
+                        }
+                        return "";
+                    }
+                }
+                """;
+        final var result = new StandaloneJautodocEngine(config).processSource(source);
+        Assertions.assertFalse(result.contains("The hidden."), result);
+        Assertions.assertFalse(result.contains("To string."), result);
+        assertComment(result, "    ", 2, "The value.");
+        assertComment(result, "    ", 2, "The Class Local.");
+        assertComment(result, "    ", 3, "The nested value.");
+    }
+
+    @Test
+    void inlineLocalAndAnonymousDeclarationsRemainCompilableAndStable() throws Exception {
+        final var source = "class Example { Object item = new Object() { int value; "
+                + "void run() { class Local { int count; } } }; }\n";
+        for (final var style : new String[] { "spaces", "tabs" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation(style);
+            config.setGenerateImplicitConstructors(true);
+            final var unit = "spaces".equals(style) ? "    " : "\t";
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+            assertComment(result, unit, 2, "The value.");
+            assertComment(result, unit, 2, "Run.");
+            assertComment(result, unit, 3, "The Class Local.");
+            assertComment(result, unit, 4, "The count.");
+            assertConstructor(result, unit, 4, "Local", "local");
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Example.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void distinguishesControlConditionsFromUnbracedBodies() throws Exception {
+        final var source = """
+                class Outer {
+                    void method(boolean flag) {
+                        class Direct {
+                            int value;
+                        }
+                        Object result = null;
+                        if (new Object() {
+                            int condition;
+                        }.hashCode() == 0)
+                            result = new Object() {
+                                int ifValue;
+                                void work() {
+                                    class Local {
+                                        int localValue;
+                                    }
+                                }
+                            };
+                        else if (flag)
+                            result = new Object() {
+                                int elseValue;
+                            };
+                        for (int i = 0; i < 1; i++)
+                            result = new Object() {
+                                int forValue;
+                            };
+                        for (String item : new String[] { "item" })
+                            result = new Object() {
+                                int enhancedValue;
+                            };
+                        while (flag)
+                            result = new Object() {
+                                int whileValue;
+                            };
+                        do
+                            result = new Object() {
+                                int doValue;
+                            };
+                        while (false);
+                    }
+                }
+                """;
+        for (final var unit : new String[] { "    ", "  ", "\t" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation("\t".equals(unit) ? "tabs" : "spaces");
+            config.setIndentationSize("  ".equals(unit) ? 2 : 4);
+            config.setGenerateImplicitConstructors(true);
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+            assertComment(result, unit, 2, "The Class Direct.");
+            assertComment(result, unit, 3, "The value.");
+            assertConstructor(result, unit, 3, "Direct", "direct");
+            assertComment(result, unit, 3, "The condition.");
+            assertComment(result, unit, 4, "The if value.");
+            assertComment(result, unit, 4, "Work.");
+            assertComment(result, unit, 5, "The Class Local.");
+            assertComment(result, unit, 6, "The local value.");
+            assertConstructor(result, unit, 6, "Local", "local");
+            assertComment(result, unit, 4, "The else value.");
+            assertComment(result, unit, 4, "The for value.");
+            assertComment(result, unit, 4, "The enhanced value.");
+            assertComment(result, unit, 4, "The while value.");
+            assertComment(result, unit, 4, "The do value.");
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Outer.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void enumMembersAndConstantBodiesKeepTheirIndentation() throws Exception {
+        final var source = """
+                enum Kind {
+                    ONE {
+                        int constantValue;
+                        void constantMethod() {}
+                    },
+                    TWO;
+                    int value;
+                    void method() {
+                        class Local {
+                            int localValue;
+                        }
+                    }
+                    class Inner {}
+                }
+                """;
+        for (final var unit : new String[] { "    ", "\t" }) {
+            final var config = new JautodocConfiguration();
+            config.setIndentation("\t".equals(unit) ? "tabs" : "spaces");
+            config.setGenerateImplicitConstructors(true);
+            final var engine = new StandaloneJautodocEngine(config);
+            final var result = engine.processSource(source);
+            assertComment(result, unit, 2, "The constant value.");
+            assertComment(result, unit, 2, "Constant method.");
+            assertComment(result, unit, 1, "The value.");
+            assertComment(result, unit, 1, "Method.");
+            assertComment(result, unit, 2, "The Class Local.");
+            assertComment(result, unit, 3, "The local value.");
+            assertConstructor(result, unit, 3, "Local", "local");
+            assertComment(result, unit, 1, "The Class Inner.");
+            assertConstructor(result, unit, 2, "Inner", "inner");
+            Assertions.assertEquals(result, engine.processSource(result));
+            final var file = this.tempDir.resolve("Kind.java");
+            Files.writeString(file, result);
+            final var diagnostics = new ByteArrayOutputStream();
+            Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                    this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void assertComment(final String source, final String unit, final int level, final String text) {
+        final var indent = unit.repeat(level);
+        final var multiline = "\n" + indent + "/**\n" + indent + " * " + text + "\n" + indent + " */";
+        final var singleline = "\n" + indent + "/** " + text + " */";
+        Assertions.assertTrue(source.contains(multiline) || source.contains(singleline), source);
+    }
+
+    private static void assertConstructor(final String source, final String unit, final int level, final String name,
+            final String description) {
+        Assertions.assertTrue(source.contains("\n" + unit.repeat(level) + name + "()"), source);
+        assertComment(source, unit, level, "Instantiates a new " + description + ".");
     }
 }
