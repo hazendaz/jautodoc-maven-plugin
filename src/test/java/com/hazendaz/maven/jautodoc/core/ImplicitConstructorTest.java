@@ -130,6 +130,12 @@ class ImplicitConstructorTest {
                 diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Places constructors using body declarations.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void placesConstructorsUsingBodyDeclarations() throws Exception {
         final var source = """
@@ -213,6 +219,9 @@ class ImplicitConstructorTest {
                 this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Preserves line endings and configured indentation at field boundary.
+     */
     @Test
     void preservesLineEndingsAndConfiguredIndentationAtFieldBoundary() {
         for (final var separator : List.of("\n", "\r\n", "\r")) {
@@ -238,6 +247,14 @@ class ImplicitConstructorTest {
         }
     }
 
+    /**
+     * Declarations by type.
+     *
+     * @param source
+     *            the source
+     *
+     * @return the map
+     */
     private static Map<String, List<String>> declarationsByType(final String source) {
         final var parser = ASTParser.newParser(AST.JLS21);
         parser.setSource(source.toCharArray());
