@@ -110,6 +110,8 @@ class JautodocMojoTest {
         Assertions.assertTrue(message.getValue().toString()
                 .matches("Formatting: 0 files processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
         Assertions.assertEquals("public class Ignored {}\n", Files.readString(ignored));
+    }
+
     void defaultMojoDocumentsAnnotatedPackagePrivateTestClass(final JautodocMojo mojo) throws Exception {
         final var directory = this.tempDir.resolve("src/test/java");
         Files.createDirectories(directory);
