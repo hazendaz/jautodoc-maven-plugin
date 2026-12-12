@@ -65,6 +65,21 @@ below runs automatically as part of the normal lifecycle:
 </build>
 ```
 
+
+`generateImplicitConstructors` defaults to `false`. When enabled, it adds documented no-argument constructors for
+eligible classes that otherwise rely on Java's implicit default constructor, avoiding the Javadoc default-constructor
+warning. Type and method commenting, the class visibility filter, and `createDummyComment` must be enabled; `headerOnly`
+disables generation. Existing constructors, interfaces, annotations, enums, and records are left unchanged. Classes
+using Lombok's `@NoArgsConstructor`, `@RequiredArgsConstructor`, or `@AllArgsConstructor` are also left to Lombok,
+unless constructor generation is disabled with `access = AccessLevel.NONE`. Classes using Lombok's
+`@UtilityClass` are also left to Lombok. Classes are skipped with a warning if JDT
+detects an invalid implicit superclass call or cannot resolve their superclass. JDT resolves sibling
+sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
+otherwise eligible subclasses may be skipped.
+
+Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
+precede fields, the last field takes precedence; existing declarations are never reordered.
+
 The explicit phase is optional because `jautodoc` already declares `process-sources` as its default phase. You can also
 invoke the goal directly from a Maven project directory:
 

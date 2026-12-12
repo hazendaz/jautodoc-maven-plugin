@@ -23,15 +23,20 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
 import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.Javadoc;
 import org.eclipse.jdt.core.dom.MarkerAnnotation;
+import org.eclipse.jdt.core.dom.MemberValuePair;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.Modifier;
+import org.eclipse.jdt.core.dom.Name;
+import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.TagElement;
@@ -198,7 +203,8 @@ public final class JavaSourceProcessor {
             @Override
             public boolean visit(final TypeDeclaration node) {
                 if (node.isInterface() || !visitor.shouldCommentByVisibility(node.getModifiers())
-                        || JavaSourceProcessor.hasConstructor(node)) {
+                        || JavaSourceProcessor.hasConstructor(node)
+                        || JavaSourceProcessor.hasLombokConstructor(node, cu)) {
                     return true;
                 }
                 if (JavaSourceProcessor.hasUnresolvedSuperclass(node)) {
@@ -270,6 +276,68 @@ public final class JavaSourceProcessor {
         for (final MethodDeclaration method : node.getMethods()) {
             if (method.isConstructor()) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasLombokConstructor(final TypeDeclaration node, final CompilationUnit cu) {
+        for (final Object modifier : node.modifiers()) {
+            if (modifier instanceof Annotation annotation
+                    && JavaSourceProcessor.isLombokConstructorAnnotation(annotation, cu)
+                    && !JavaSourceProcessor.isLombokConstructorDisabled(annotation)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLombokConstructorAnnotation(final Annotation annotation, final CompilationUnit cu) {
+        final var name = annotation.getTypeName().getFullyQualifiedName();
+        final var simpleName = name.substring(name.lastIndexOf('.') + 1);
+        final String packageName;
+        if (simpleName.equals("UtilityClass")) {
+            packageName = "lombok.experimental";
+        } else if (Set.of("NoArgsConstructor", "RequiredArgsConstructor", "AllArgsConstructor").contains(simpleName)) {
+            packageName = "lombok";
+        } else {
+            return false;
+        }
+        final var qualifiedName = packageName + "." + simpleName;
+        final var binding = annotation.resolveTypeBinding();
+        if (binding != null && !binding.isRecovered()) {
+            return binding.getQualifiedName().equals(qualifiedName);
+        }
+        if (name.contains(".")) {
+            return name.equals(qualifiedName);
+        }
+        var lombokOnDemand = false;
+        for (final Object item : cu.imports()) {
+            final var declaration = (ImportDeclaration) item;
+            if (declaration.isStatic()) {
+                continue;
+            }
+            final var imported = declaration.getName().getFullyQualifiedName();
+            if (declaration.isOnDemand()) {
+                lombokOnDemand |= imported.equals(packageName);
+            } else if (imported.endsWith("." + simpleName)) {
+                return imported.equals(qualifiedName);
+            }
+        }
+        return lombokOnDemand
+                || cu.getPackage() != null && cu.getPackage().getName().getFullyQualifiedName().equals(packageName);
+    }
+
+    private static boolean isLombokConstructorDisabled(final Annotation annotation) {
+        if (annotation instanceof NormalAnnotation normal) {
+            for (final Object item : normal.values()) {
+                final var pair = (MemberValuePair) item;
+                if (pair.getName().getIdentifier().equals("access") && pair.getValue() instanceof Name name
+                        && (name.getFullyQualifiedName().equals("NONE")
+                                || name.getFullyQualifiedName().equals("AccessLevel.NONE")
+                                || name.getFullyQualifiedName().equals("lombok.AccessLevel.NONE"))) {
+                    return true;
+                }
             }
         }
         return false;
