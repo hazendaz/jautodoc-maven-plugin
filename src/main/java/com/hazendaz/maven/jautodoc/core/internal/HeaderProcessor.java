@@ -114,6 +114,9 @@ public final class HeaderProcessor {
      *            the config
      *
      * @return the string
+     *
+     * @param lineSeparator
+     *            the line separator
      */
     private static String buildHeaderComment(final JautodocConfiguration config, final String lineSeparator) {
         final var text = config.getHeaderText().trim();

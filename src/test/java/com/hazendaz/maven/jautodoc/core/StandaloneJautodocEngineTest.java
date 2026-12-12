@@ -400,6 +400,9 @@ public class StandaloneJautodocEngineTest {
     // COMPLETE mode – adds missing tags
     // =========================================================================
 
+    /**
+     * Complete mode annotated package private class.
+     */
     @Test
     void completeMode_annotatedPackagePrivateClass() {
         final var source = "@MojoTest\nclass HelpMojoTest {\n\n}\n";
@@ -408,6 +411,9 @@ public class StandaloneJautodocEngineTest {
                 new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source));
     }
 
+    /**
+     * Complete mode formats completed javadoc.
+     */
     @Test
     void completeMode_formatsCompletedJavadoc() {
         final var source = """
@@ -437,6 +443,9 @@ public class StandaloneJautodocEngineTest {
                 new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source));
     }
 
+    /**
+     * Complete mode documents members and nested abstract classes.
+     */
     @Test
     void completeMode_documentsMembersAndNestedAbstractClasses() {
         final var source = """
@@ -486,6 +495,9 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Complete mode respects type and visibility filters.
+     */
     @Test
     void completeMode_respectsTypeAndVisibilityFilters() {
         final var source = "@MojoTest\nclass HelpMojoTest {\n}\n";
@@ -500,6 +512,9 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Complete mode preserves complete comments and adds only missing tags.
+     */
     @Test
     void completeMode_preservesCompleteCommentsAndAddsOnlyMissingTags() {
         final var source = """
@@ -545,6 +560,9 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Complete mode completes single line and blank separated comments with original line endings.
+     */
     @Test
     void completeMode_completesSingleLineAndBlankSeparatedCommentsWithOriginalLineEndings() {
         final var source = """
@@ -585,6 +603,9 @@ public class StandaloneJautodocEngineTest {
         }
     }
 
+    /**
+     * Complete mode reuses existing blank javadoc line.
+     */
     @Test
     void completeMode_reusesExistingBlankJavadocLine() {
         final var source = "/** Type. */\nclass Example {\n"

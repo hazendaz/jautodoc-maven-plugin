@@ -67,6 +67,15 @@ class JautodocMojoTest {
         Assertions.assertFalse(actual.contains("Do work"), "Method comments should remain disabled by pom");
     }
 
+    /**
+     * Default mojo documents annotated package private test class.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     void reportsOneSummaryForChangedAndUnchangedFiles(final JautodocMojo mojo) throws Exception {
