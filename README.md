@@ -43,6 +43,9 @@ are skipped with a warning if JDT detects an invalid implicit superclass call or
 sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
 otherwise eligible subclasses may be skipped.
 
+Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
+precede fields, the last field takes precedence; existing declarations are never reordered.
+
 Generated Javadoc and constructors use `indentation` (`spaces` or `tabs`, default `spaces`) and
 `indentationSize` (positive number of spaces per level, default `4`). Existing source indentation is not
 rewritten unless the optional `useEclipseFormatter` is enabled. Line endings are preserved.

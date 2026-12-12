@@ -10,10 +10,22 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.tools.ToolProvider;
 
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.Initializer;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.Modifier;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -116,6 +128,147 @@ class ImplicitConstructorTest {
         Assertions.assertEquals(0,
                 compiler.run(null, null, diagnostics, "-d", this.tempDir.toString(), file.toString()),
                 diagnostics.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void placesConstructorsUsingBodyDeclarations() throws Exception {
+        final var source = """
+                public class Example {
+                    private static final String DEFAULT = "default";
+                    private int first, second;
+                    private String name = DEFAULT; // keep this comment
+                    static { System.setProperty("example.placement", "initialized"); }
+                    { name += "!"; }
+                    class NestedBefore {
+                        int value;
+                        void nestedMethod() {}
+                    }
+                    /** Existing execute documentation. */
+                    void execute() {}
+                    class NestedAfter {}
+                }
+                class OnlyFields {
+                    int first;
+                    int second;
+                }
+                class NoFields {
+                    static {}
+                    class Inner {}
+                    /** Existing run documentation. */
+                    void run() {}
+                }
+                class Empty {}
+                class OnlyInitializers {
+                    static {}
+                    {}
+                    class InnerInitializer {}
+                }
+                class Existing {
+                    int value;
+                    Existing(int value) { this.value = value; }
+                    void run() {}
+                }
+                class UnusualOrder {
+                    void first() {}
+                    int value;
+                    void last() {}
+                }
+                """;
+        final var config = enabled();
+        config.setCommentFields(false);
+        final var engine = new StandaloneJautodocEngine(config);
+        final var result = engine.processSource(source);
+        final var declarations = declarationsByType(result);
+
+        Assertions.assertEquals(
+                List.of("field:DEFAULT", "field:first,second", "field:name", "constructor:Example",
+                        "static initializer", "initializer", "type:NestedBefore", "method:execute", "type:NestedAfter"),
+                declarations.get("Example"));
+        Assertions.assertEquals(List.of("field:value", "constructor:NestedBefore", "method:nestedMethod"),
+                declarations.get("NestedBefore"));
+        Assertions.assertEquals(List.of("field:first", "field:second", "constructor:OnlyFields"),
+                declarations.get("OnlyFields"));
+        Assertions.assertEquals(List.of("static initializer", "type:Inner", "constructor:NoFields", "method:run"),
+                declarations.get("NoFields"));
+        Assertions.assertEquals(List.of("constructor:Empty"), declarations.get("Empty"));
+        Assertions.assertEquals(
+                List.of("static initializer", "initializer", "type:InnerInitializer", "constructor:OnlyInitializers"),
+                declarations.get("OnlyInitializers"));
+        Assertions.assertEquals(List.of("field:value", "constructor:Existing", "method:run"),
+                declarations.get("Existing"));
+        Assertions.assertEquals(List.of("method:first", "field:value", "constructor:UnusualOrder", "method:last"),
+                declarations.get("UnusualOrder"));
+        Assertions.assertTrue(result.contains("private String name = DEFAULT; // keep this comment"), result);
+        Assertions.assertTrue(result.contains("static { System.setProperty(\"example.placement\", \"initialized\"); }"),
+                result);
+        Assertions.assertTrue(result.contains("{ name += \"!\"; }"), result);
+        Assertions.assertTrue(result.contains("/** Existing execute documentation. */\n    void execute() {}"), result);
+        Assertions.assertTrue(result.contains("/** Existing run documentation. */\n    void run() {}"), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, result);
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void preservesLineEndingsAndConfiguredIndentationAtFieldBoundary() {
+        for (final var separator : List.of("\n", "\r\n", "\r")) {
+            for (final var indentation : List.of("spaces", "tabs")) {
+                final var config = enabled();
+                config.setCommentFields(false);
+                config.setIndentation(indentation);
+                config.setIndentationSize(2);
+                final var engine = new StandaloneJautodocEngine(config);
+                final var source = "class Example {" + separator + "\tint value;" + separator + "\tvoid run() {}"
+                        + separator + "}" + separator;
+                final var result = engine.processSource(source);
+                final var indent = "tabs".equals(indentation) ? "\t" : "  ";
+                Assertions.assertTrue(result.contains(indent + "Example()"), result);
+                Assertions.assertTrue(result.indexOf("int value;") < result.indexOf("Example()"), result);
+                Assertions.assertTrue(result.indexOf("Example()") < result.indexOf("void run()"), result);
+                Assertions.assertTrue(result.contains("\tint value;" + separator), result);
+                Assertions.assertTrue(result.contains("\tvoid run() {}" + separator), result);
+                Assertions.assertFalse(result.replace(separator, "").contains("\n"), result);
+                Assertions.assertFalse(result.replace(separator, "").contains("\r"), result);
+                Assertions.assertEquals(result, engine.processSource(result));
+            }
+        }
+    }
+
+    private static Map<String, List<String>> declarationsByType(final String source) {
+        final var parser = ASTParser.newParser(AST.JLS21);
+        parser.setSource(source.toCharArray());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        final Map<String, List<String>> types = new HashMap<>();
+        parser.createAST(null).accept(new ASTVisitor() {
+            @Override
+            public boolean visit(final TypeDeclaration node) {
+                final List<String> declarations = new ArrayList<>();
+                for (final Object declaration : node.bodyDeclarations()) {
+                    if (declaration instanceof FieldDeclaration field) {
+                        final List<String> names = new ArrayList<>();
+                        for (final Object fragment : field.fragments()) {
+                            names.add(((VariableDeclarationFragment) fragment).getName().getIdentifier());
+                        }
+                        declarations.add("field:" + String.join(",", names));
+                    } else if (declaration instanceof MethodDeclaration method) {
+                        declarations.add((method.isConstructor() ? "constructor:" : "method:")
+                                + method.getName().getIdentifier());
+                    } else if (declaration instanceof Initializer initializer) {
+                        declarations.add(
+                                Modifier.isStatic(initializer.getModifiers()) ? "static initializer" : "initializer");
+                    } else if (declaration instanceof TypeDeclaration type) {
+                        declarations.add("type:" + type.getName().getIdentifier());
+                    }
+                }
+                types.put(node.getName().getIdentifier(), declarations);
+                return true;
+            }
+        });
+        return types;
     }
 
     /**
