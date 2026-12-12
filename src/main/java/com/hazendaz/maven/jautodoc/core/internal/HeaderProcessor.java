@@ -43,7 +43,8 @@ public final class HeaderProcessor {
             return source;
         }
 
-        final var newHeader = HeaderProcessor.buildHeaderComment(config);
+        final var lineSeparator = SourceFormatting.lineSeparator(source);
+        final var newHeader = HeaderProcessor.buildHeaderComment(config, lineSeparator);
         final var existingEnd = HeaderProcessor.findExistingHeaderEnd(source);
 
         if (existingEnd >= 0) {
@@ -63,11 +64,11 @@ public final class HeaderProcessor {
                     skip++;
                 }
             }
-            return newHeader + "\n" + remainder.substring(skip);
+            return newHeader + lineSeparator + remainder.substring(skip);
         }
 
         // No existing header - prepend
-        return newHeader + "\n" + source;
+        return newHeader + lineSeparator + source;
     }
 
     // -------------------------------------------------------------------------
@@ -114,15 +115,15 @@ public final class HeaderProcessor {
      *
      * @return the string
      */
-    private static String buildHeaderComment(final JautodocConfiguration config) {
+    private static String buildHeaderComment(final JautodocConfiguration config, final String lineSeparator) {
         final var text = config.getHeaderText().trim();
         final var open = config.isMultiCommentHeader() ? "/**" : "/*";
-        final var sb = new StringBuilder(open).append('\n');
-        for (final String line : text.split("\r?\n", -1)) {
+        final var sb = new StringBuilder(open).append(lineSeparator);
+        for (final String line : text.split("\\r\\n|\\r|\\n", -1)) {
             if (line.isEmpty()) {
-                sb.append(" *\n");
+                sb.append(" *").append(lineSeparator);
             } else {
-                sb.append(" * ").append(line).append('\n');
+                sb.append(" * ").append(line).append(lineSeparator);
             }
         }
         sb.append(" */");

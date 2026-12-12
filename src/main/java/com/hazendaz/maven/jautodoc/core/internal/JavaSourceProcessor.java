@@ -110,6 +110,7 @@ public final class JavaSourceProcessor {
         options.put(JavaCore.COMPILER_SOURCE, "21");
         options.put(JavaCore.COMPILER_COMPLIANCE, "21");
         options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, "21");
+        new SourceFormatting(this.config).configure(options);
         parser.setCompilerOptions(options);
 
         final var cu = (CompilationUnit) parser.createAST(null);
@@ -237,17 +238,6 @@ public final class JavaSourceProcessor {
                 constructor.setJavadoc(javadoc);
                 rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY).insertFirst(constructor, null);
                 return true;
-            }
-
-            // Match the Javadoc visitor, which does not traverse methods or fields.
-            @Override
-            public boolean visit(final MethodDeclaration node) {
-                return false;
-            }
-
-            @Override
-            public boolean visit(final FieldDeclaration node) {
-                return false;
             }
         });
         final var document = new Document(source);
@@ -388,6 +378,8 @@ public final class JavaSourceProcessor {
         private final Map<String, String> fieldJavadocMap;
         /** The edits. */
         private final List<JavadocEdit> edits;
+        private final SourceFormatting formatting;
+        private final String lineSeparator;
 
         /**
          * Instantiates a new javadoc visitor.
@@ -410,6 +402,8 @@ public final class JavaSourceProcessor {
             this.generator = generator;
             this.fieldJavadocMap = fieldJavadocMap;
             this.edits = edits;
+            this.formatting = new SourceFormatting(config);
+            this.lineSeparator = SourceFormatting.lineSeparator(source);
         }
 
         // ---- Type declarations ----
@@ -450,7 +444,7 @@ public final class JavaSourceProcessor {
         public boolean visit(final FieldDeclaration node) {
             if (!this.config.isCommentFields() || !this.shouldCommentByVisibility(node.getModifiers())
                     || node.fragments().isEmpty()) {
-                return false;
+                return true;
             }
             final var first = (VariableDeclarationFragment) node.fragments().get(0);
             final var fieldName = first.getName().getIdentifier();
@@ -459,7 +453,7 @@ public final class JavaSourceProcessor {
                 desc = "TODO " + desc;
             }
             this.addJavadocEdit(node, desc, List.of());
-            return false;
+            return true;
         }
 
         // ---- Method / constructor declarations ----
@@ -469,7 +463,7 @@ public final class JavaSourceProcessor {
             // Skip methods that override/implement a parent or interface method
             if (!this.config.isCommentMethods() || !this.shouldCommentByVisibility(node.getModifiers())
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
-                return false;
+                return true;
             }
 
             final var name = node.getName().getIdentifier();
@@ -479,10 +473,10 @@ public final class JavaSourceProcessor {
 
             // Apply getter/setter filters
             if (this.config.isGetterSetterOnly() && !isGetter && !isSetter && !node.isConstructor()) {
-                return false;
+                return true;
             }
             if (this.config.isExcludeGetterSetter() && (isGetter || isSetter)) {
-                return false;
+                return true;
             }
 
             // Build description
@@ -495,7 +489,7 @@ public final class JavaSourceProcessor {
             final var tags = this.buildMethodTags(node, isGetter);
 
             this.addJavadocEdit(node, desc, tags);
-            return false;
+            return true;
         }
 
         // -------------------------------------------------------------------------
@@ -722,9 +716,14 @@ public final class JavaSourceProcessor {
                                 || !this.isGetterOrSetter(node)) {
                             final var off = existing.getStartPosition();
                             final var len = existing.getLength();
-                            final var indent = this.computeIndent(existing.getStartPosition());
-                            this.edits.add(
-                                    new JavadocEdit(off, len, this.buildJavadocText(desc, tagLines, indent, isField)));
+                            final var indent = this.formatting.indent(node);
+                            final var text = this.buildJavadocText(desc, tagLines, indent, isField);
+                            final var lineStart = this.lineStartOffset(off);
+                            if (this.source.substring(lineStart, off).isBlank()) {
+                                this.edits.add(new JavadocEdit(lineStart, off - lineStart + len, text));
+                            } else {
+                                this.edits.add(new JavadocEdit(off, len, text.substring(indent.length())));
+                            }
                         }
                         return;
                     }
@@ -739,10 +738,15 @@ public final class JavaSourceProcessor {
             }
 
             // No existing Javadoc → insert new one
-            final var indent = this.computeIndent(node.getStartPosition());
+            final var indent = this.formatting.indent(node);
             final var javadocText = this.buildJavadocText(desc, tagLines, indent, isField);
             final var insertOffset = this.lineStartOffset(node.getStartPosition());
-            this.edits.add(new JavadocEdit(insertOffset, 0, javadocText + "\n"));
+            if (this.source.substring(insertOffset, node.getStartPosition()).isBlank()) {
+                this.edits.add(new JavadocEdit(insertOffset, 0, javadocText + this.lineSeparator));
+            } else {
+                this.edits.add(new JavadocEdit(node.getStartPosition(), 0,
+                        this.lineSeparator + javadocText + this.lineSeparator + indent));
+            }
         }
 
         /**
@@ -850,13 +854,13 @@ public final class JavaSourceProcessor {
             }
 
             // Insert missing tags just before the closing */
-            final var indent = this.computeIndent(existing.getStartPosition());
+            final var indent = this.formatting.indent(node);
             final var closePos = existing.getStartPosition() + existing.getLength() - 2; // points at '*' of '*/'
             final var sb = new StringBuilder();
             for (final String line : missing) {
-                sb.append('\n').append(indent).append(" * ").append(line);
+                sb.append(this.lineSeparator).append(indent).append(" * ").append(line);
             }
-            sb.append('\n').append(indent).append(' ');
+            sb.append(this.lineSeparator).append(indent).append(' ');
             this.edits.add(new JavadocEdit(closePos, 0, sb.toString()));
         }
 
@@ -887,38 +891,20 @@ public final class JavaSourceProcessor {
             }
 
             final var sb = new StringBuilder();
-            sb.append(indent).append("/**\n");
+            sb.append(indent).append("/**").append(this.lineSeparator);
             if (hasDesc) {
-                sb.append(indent).append(" * ").append(description).append('\n');
+                sb.append(indent).append(" * ").append(description).append(this.lineSeparator);
             }
             if (!tagLines.isEmpty()) {
                 if (hasDesc) {
-                    sb.append(indent).append(" *\n");
+                    sb.append(indent).append(" *").append(this.lineSeparator);
                 }
                 for (final String tag : tagLines) {
-                    sb.append(indent).append(" * ").append(tag).append('\n');
+                    sb.append(indent).append(" * ").append(tag).append(this.lineSeparator);
                 }
             }
             sb.append(indent).append(" */");
             return sb.toString();
-        }
-
-        /**
-         * Computes the whitespace-only indentation for the line that contains {@code sourceOffset}.
-         *
-         * @param sourceOffset
-         *            the source offset
-         *
-         * @return the string
-         */
-        private String computeIndent(final int sourceOffset) {
-            final var lineBegin = this.lineStartOffset(sourceOffset);
-            final var indent = new StringBuilder();
-            for (var i = lineBegin; i < sourceOffset && i < this.source.length()
-                    && Character.isWhitespace(this.source.charAt(i)); i++) {
-                indent.append(this.source.charAt(i));
-            }
-            return indent.toString();
         }
 
         /**
@@ -931,7 +917,7 @@ public final class JavaSourceProcessor {
          */
         private int lineStartOffset(final int pos) {
             var p = pos - 1;
-            while (p >= 0 && this.source.charAt(p) != '\n') {
+            while (p >= 0 && this.source.charAt(p) != '\n' && this.source.charAt(p) != '\r') {
                 p--;
             }
             return p + 1; // character after the '\n', or 0 if no '\n' found

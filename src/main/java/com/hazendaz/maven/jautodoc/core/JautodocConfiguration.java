@@ -85,6 +85,12 @@ public final class JautodocConfiguration {
     /** Format the output using the Eclipse JDT formatter after Javadoc insertion. */
     private boolean useEclipseFormatter;
 
+    /** Indentation style for generated source. */
+    private String indentation = "spaces";
+
+    /** Number of spaces per indentation level. */
+    private int indentationSize = 4;
+
     // ---- Getter/setter-from-field options ----
 
     /** Derive getter/setter descriptions from the corresponding field's Javadoc. */
@@ -99,6 +105,50 @@ public final class JautodocConfiguration {
     // =========================================================================
     // Getters & setters
     // =========================================================================
+
+    /**
+     * Gets the indentation style.
+     *
+     * @return spaces or tabs
+     */
+    public String getIndentation() {
+        return this.indentation;
+    }
+
+    /**
+     * Sets the indentation style.
+     *
+     * @param indentation
+     *            spaces or tabs
+     */
+    public void setIndentation(final String indentation) {
+        if (!"spaces".equals(indentation) && !"tabs".equals(indentation)) {
+            throw new IllegalArgumentException("indentation must be 'spaces' or 'tabs': " + indentation);
+        }
+        this.indentation = indentation;
+    }
+
+    /**
+     * Gets the number of spaces per indentation level.
+     *
+     * @return the indentation size
+     */
+    public int getIndentationSize() {
+        return this.indentationSize;
+    }
+
+    /**
+     * Sets the number of spaces per indentation level.
+     *
+     * @param indentationSize
+     *            a positive number
+     */
+    public void setIndentationSize(final int indentationSize) {
+        if (indentationSize < 1) {
+            throw new IllegalArgumentException("indentationSize must be greater than zero: " + indentationSize);
+        }
+        this.indentationSize = indentationSize;
+    }
 
     /**
      * Gets the mode.

@@ -171,10 +171,10 @@ class ImplicitConstructorTest {
     }
 
     /**
-     * Does not process classes inside methods or fields.
+     * Processes classes inside methods and field initializers.
      */
     @Test
-    void doesNotProcessClassesInsideMethodsOrFields() {
+    void processesClassesInsideMethodsAndFieldInitializers() {
         final var source = """
                 class Outer {
                     Object field = new Object() {
@@ -189,8 +189,8 @@ class ImplicitConstructorTest {
                 """;
         final var result = new StandaloneJautodocEngine(enabled()).processSource(source);
         Assertions.assertTrue(result.contains("Outer()"));
-        Assertions.assertFalse(result.contains("FieldClass()"));
-        Assertions.assertFalse(result.contains("LocalClass()"));
+        Assertions.assertTrue(result.contains("FieldClass()"));
+        Assertions.assertTrue(result.contains("LocalClass()"));
     }
 
     /**
