@@ -59,6 +59,9 @@ public final class JautodocConfiguration {
     /** Comment method declarations. */
     private boolean commentMethods = true;
 
+    /** Generate documented constructors for classes with implicit default constructors. */
+    private boolean generateImplicitConstructors;
+
     /** Only comment getter and setter methods (and constructors). */
     private boolean getterSetterOnly;
 
@@ -342,6 +345,25 @@ public final class JautodocConfiguration {
      */
     public void setCommentMethods(final boolean commentMethods) {
         this.commentMethods = commentMethods;
+    }
+
+    /**
+     * Checks whether implicit constructors should be made explicit.
+     *
+     * @return true if documented default constructors should be generated
+     */
+    public boolean isGenerateImplicitConstructors() {
+        return this.generateImplicitConstructors;
+    }
+
+    /**
+     * Sets whether implicit constructors should be made explicit.
+     *
+     * @param generateImplicitConstructors
+     *            whether to generate documented default constructors
+     */
+    public void setGenerateImplicitConstructors(final boolean generateImplicitConstructors) {
+        this.generateImplicitConstructors = generateImplicitConstructors;
     }
 
     /**

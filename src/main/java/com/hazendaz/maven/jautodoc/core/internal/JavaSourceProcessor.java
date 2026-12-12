@@ -8,6 +8,8 @@ package com.hazendaz.maven.jautodoc.core.internal;
 
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTVisitor;
@@ -35,6 +38,9 @@ import org.eclipse.jdt.core.dom.TagElement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
+import org.eclipse.jface.text.BadLocationException;
+import org.eclipse.jface.text.Document;
 
 /**
  * Parses a Java source string with the Eclipse JDT AST (no workspace required), then inserts or replaces Javadoc
@@ -49,6 +55,8 @@ import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
  * </ol>
  */
 public final class JavaSourceProcessor {
+
+    private static final System.Logger LOGGER = System.getLogger(JavaSourceProcessor.class.getName());
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -75,6 +83,20 @@ public final class JavaSourceProcessor {
      * @return the string
      */
     public String process(final String source) {
+        return this.process(source, null);
+    }
+
+    /**
+     * Processes source with its file location available for resolving sibling source types.
+     *
+     * @param source
+     *            the source
+     * @param file
+     *            the source file, or null when processing in memory
+     *
+     * @return the processed source
+     */
+    public String process(final String source, final Path file) {
         if (this.config.isHeaderOnly()) {
             return source; // header-only mode: skip all Javadoc changes
         }
@@ -97,10 +119,6 @@ public final class JavaSourceProcessor {
         final List<JavadocEdit> edits = new ArrayList<>();
         cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits));
 
-        if (edits.isEmpty()) {
-            return source;
-        }
-
         // Apply in descending offset order to preserve positions
         edits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
 
@@ -108,7 +126,151 @@ public final class JavaSourceProcessor {
         for (final JavadocEdit edit : edits) {
             sb.replace(edit.offset, edit.offset + edit.length, edit.text);
         }
-        return sb.toString();
+        final var documented = sb.toString();
+        if (this.config.isGenerateImplicitConstructors() && this.config.isCommentTypes()
+                && this.config.isCommentMethods() && this.config.isCreateDummyComment()) {
+            final var root = JavaSourceProcessor.sourceRoot(cu, file);
+            final var unitName = root == null ? "Source.java"
+                    : root.relativize(file.toAbsolutePath().normalize()).toString();
+            return this.generateImplicitConstructors(documented, options, root, unitName);
+        }
+        return documented;
+    }
+
+    private static Path sourceRoot(final CompilationUnit cu, final Path file) {
+        if (file == null) {
+            return null;
+        }
+        var root = file.toAbsolutePath().normalize().getParent();
+        if (cu.getPackage() != null) {
+            final var segments = cu.getPackage().getName().getFullyQualifiedName().split("\\.");
+            for (var i = segments.length - 1; i >= 0; i--) {
+                if (root == null || root.getFileName() == null || !root.getFileName().toString().equals(segments[i])) {
+                    return null;
+                }
+                root = root.getParent();
+            }
+        }
+        return root;
+    }
+
+    private String generateImplicitConstructors(final String source, final Map<String, String> options,
+            final Path sourceRoot, final String unitName) {
+        final var parser = ASTParser.newParser(AST.JLS21);
+        parser.setSource(source.toCharArray());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        parser.setUnitName(unitName);
+        final var roots = sourceRoot == null ? null : new String[] { sourceRoot.toString() };
+        final var encodings = roots == null ? null : new String[] { StandardCharsets.UTF_8.name() };
+        parser.setEnvironment(null, roots, encodings, true);
+        parser.setResolveBindings(true);
+        parser.setCompilerOptions(options);
+        final var cu = (CompilationUnit) parser.createAST(null);
+        final var rewrite = ASTRewrite.create(cu.getAST());
+        final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>());
+        cu.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(final TypeDeclaration node) {
+                if (node.isInterface() || !visitor.shouldCommentByVisibility(node.getModifiers())
+                        || JavaSourceProcessor.hasConstructor(node)) {
+                    return true;
+                }
+                if (JavaSourceProcessor.hasUnresolvedSuperclass(node)) {
+                    JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING,
+                            "Skipping constructor for {0} in {1}: superclass cannot be resolved",
+                            node.getName().getIdentifier(), unitName);
+                    return true;
+                }
+                if (JavaSourceProcessor.hasInvalidDefault(cu, node)) {
+                    JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING,
+                            "Skipping constructor for {0} in {1}: invalid implicit superclass constructor call",
+                            node.getName().getIdentifier(), unitName);
+                    return true;
+                }
+
+                final var ast = node.getAST();
+                final var constructor = ast.newMethodDeclaration();
+                constructor.setConstructor(true);
+                constructor.setName(ast.newSimpleName(node.getName().getIdentifier()));
+                constructor.setBody(ast.newBlock());
+                final var modifiers = node.getModifiers();
+                if (Modifier.isPublic(modifiers) || JavaSourceProcessor.isImplicitlyPublic(node)) {
+                    constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PUBLIC_KEYWORD));
+                } else if (Modifier.isProtected(modifiers)) {
+                    constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PROTECTED_KEYWORD));
+                } else if (Modifier.isPrivate(modifiers)) {
+                    constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PRIVATE_KEYWORD));
+                }
+                final var javadoc = ast.newJavadoc();
+                final var tag = ast.newTagElement();
+                final var text = ast.newTextElement();
+                final var prefix = JavaSourceProcessor.this.config.isAddTodoForAutodoc() ? "TODO " : "";
+                text.setText(prefix + JavaSourceProcessor.this.generator
+                        .generateConstructorComment(node.getName().getIdentifier()));
+                tag.fragments().add(text);
+                javadoc.tags().add(tag);
+                constructor.setJavadoc(javadoc);
+                rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY).insertFirst(constructor, null);
+                return true;
+            }
+
+            // Match the Javadoc visitor, which does not traverse methods or fields.
+            @Override
+            public boolean visit(final MethodDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(final FieldDeclaration node) {
+                return false;
+            }
+        });
+        final var document = new Document(source);
+        try {
+            rewrite.rewriteAST(document, options).apply(document);
+        } catch (final BadLocationException e) {
+            throw new IllegalStateException("Unable to insert implicit constructors", e);
+        }
+        return document.get();
+    }
+
+    private static boolean hasConstructor(final TypeDeclaration node) {
+        for (final MethodDeclaration method : node.getMethods()) {
+            if (method.isConstructor()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isImplicitlyPublic(final TypeDeclaration node) {
+        final var parent = node.getParent();
+        return parent instanceof AnnotationTypeDeclaration
+                || parent instanceof TypeDeclaration type && type.isInterface();
+    }
+
+    private static boolean hasUnresolvedSuperclass(final TypeDeclaration node) {
+        final var superclass = node.getSuperclassType();
+        if (superclass == null) {
+            return false;
+        }
+        final var binding = superclass.resolveBinding();
+        return binding == null || binding.isRecovered();
+    }
+
+    private static boolean hasInvalidDefault(final CompilationUnit cu, final TypeDeclaration node) {
+        for (final IProblem problem : cu.getProblems()) {
+            final var id = problem.getID();
+            if ((id == IProblem.UndefinedConstructorInDefaultConstructor
+                    || id == IProblem.NotVisibleConstructorInDefaultConstructor
+                    || id == IProblem.AmbiguousConstructorInDefaultConstructor
+                    || id == IProblem.UnhandledExceptionInDefaultConstructor)
+                    && problem.getSourceStart() >= node.getName().getStartPosition()
+                    && problem.getSourceStart() < node.getName().getStartPosition() + node.getName().getLength()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------

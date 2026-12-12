@@ -79,6 +79,14 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "true", property = "commentMethods")
     private boolean commentMethods;
 
+    /**
+     * Generate documented default constructors for classes that otherwise have an implicit constructor. Type and method
+     * commenting, visibility filters, and dummy descriptions must be enabled for the class. Classes with an unresolved
+     * superclass or an invalid implicit superclass constructor call are skipped with a warning.
+     */
+    @Parameter(defaultValue = "false", property = "generateImplicitConstructors")
+    private boolean generateImplicitConstructors;
+
     /** Comment get/set only. */
     @Parameter(defaultValue = "false", property = "commentGetterSetterOnly")
     private boolean commentGetterSetterOnly;
@@ -194,6 +202,7 @@ public class JautodocMojo extends AbstractMojo {
         configuration.setGetterSetterFromFieldFirst(this.getterSetterFromFieldFirst);
         configuration.setGetterSetterFromFieldReplace(this.getterSetterFromFieldReplace);
         configuration.setGetterSetterOnly(this.commentGetterSetterOnly);
+        configuration.setGenerateImplicitConstructors(this.generateImplicitConstructors);
         configuration.setMultiCommentHeader(this.multiCommentHeader);
         configuration.setReplaceHeader(this.replaceHeader);
         configuration.setSingleLineComment(this.singleLineComment);
