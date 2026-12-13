@@ -133,6 +133,119 @@ class ImplicitConstructorTest {
                 diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    @Test
+    void generatesPrivateConstructorsOnlyForStaticUtilityClasses() throws Exception {
+        final var source = """
+                public class Example {
+                    public static final class MavenWrapperDownloader {
+                        static final int VALUE = 1;
+                        static { System.out.print(""); }
+                        static void download() {}
+                    }
+                    public static final class MainOnly {
+                        public static void main(String[] args) {}
+                    }
+                    public static final class FieldsOnly {
+                        static int value;
+                    }
+                    public static final class InstanceMethod {
+                        static int value;
+                        void run() {}
+                    }
+                    public static final class InstanceField {
+                        int value;
+                        static void run() {}
+                    }
+                    public static class NotFinal {
+                        static void run() {}
+                    }
+                    public static final class InstanceInitializer {
+                        static void run() {}
+                        {}
+                    }
+                    public static final class Existing {
+                        /** Existing constructor. */
+                        public Existing(int value) {}
+                        static void run() {}
+                    }
+                    public static final class Empty {}
+                    public static final class InitializerOnly { static {} }
+                }
+                """;
+        final var engine = new StandaloneJautodocEngine(enabled());
+        final var result = engine.processSource(source);
+
+        Assertions.assertTrue(result.contains(" * Instantiates a new maven wrapper downloader."), result);
+        Assertions.assertTrue(result.contains("private MavenWrapperDownloader()"), result);
+        Assertions.assertTrue(result.contains("// Do not allow 'public' instantiation."), result);
+        Assertions.assertTrue(result.contains("private MainOnly()"), result);
+        Assertions.assertTrue(result.contains("Instantiates a new main only."), result);
+        Assertions.assertTrue(result.contains("private FieldsOnly()"), result);
+        Assertions.assertEquals(3, result.split("// Do not allow 'public' instantiation\\.", -1).length - 1, result);
+        for (final var name : List.of("InstanceMethod", "InstanceField", "NotFinal", "InstanceInitializer", "Empty",
+                "InitializerOnly")) {
+            Assertions.assertTrue(result.contains("public " + name + "()"), name + "\n" + result);
+        }
+        Assertions.assertTrue(result.contains("Existing constructor."), result);
+        Assertions.assertTrue(result.contains("public Existing(int value) {}"), result);
+        Assertions.assertFalse(result.contains("Existing()"), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, result);
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void generatesMarkdownForUtilityConstructorWhenPrivateVisibilityIsDisabled() {
+        final var config = enabled();
+        config.setJavaLanguageLevel(23);
+        config.setUseMarkdown(true);
+        config.setVisibilityPrivate(false);
+        config.setAddTodoForAutodoc(true);
+        final var engine = new StandaloneJautodocEngine(config);
+        final var source = """
+                public final class Example {
+                    public static void run() {}
+                    private static class Hidden {
+                        private Hidden() {}
+                    }
+                }
+                """;
+        final var result = engine.processSource(source);
+        Assertions.assertTrue(result.contains("/// TODO Instantiates a new example."), result);
+        Assertions.assertTrue(result.contains("private Example()"), result);
+        Assertions.assertTrue(result.contains("// Do not allow 'public' instantiation."), result);
+        Assertions.assertTrue(result.contains("private Hidden() {}"), result);
+        Assertions.assertFalse(result.contains("Instantiates a new hidden."), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+    }
+
+    @Test
+    void utilityDetectionPreservesSuperclassChecksAndSourceFormatting() {
+        for (final var separator : List.of("\n", "\r\n", "\r")) {
+            final var config = enabled();
+            config.setIndentation("tabs");
+            config.setIndentationSize(1);
+            final List<String> warnings = new ArrayList<>();
+            final var engine = new StandaloneJautodocEngine(config, (file, error) -> Assertions.fail(error), List.of(),
+                    warnings::add);
+            final var source = "public final class Example {" + separator + "\tstatic void run() {}" + separator + "}"
+                    + separator + "final class Unknown extends MissingBase {" + separator + "\tstatic void run() {}"
+                    + separator + "}" + separator;
+            final var result = engine.processSource(source);
+            Assertions.assertTrue(result.contains("\tprivate Example() {" + separator
+                    + "\t\t// Do not allow 'public' instantiation." + separator + "\t}"), result);
+            Assertions.assertFalse(result.contains("Unknown()"), result);
+            Assertions.assertEquals(1, warnings.size(), warnings.toString());
+            Assertions.assertTrue(warnings.get(0).contains("cannot be resolved"), warnings.toString());
+            Assertions.assertFalse(result.replace(separator, "").contains("\n"), result);
+            Assertions.assertFalse(result.replace(separator, "").contains("\r"), result);
+        }
+    }
+
     /**
      * Leaves lombok constructors to lombok.
      *

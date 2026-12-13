@@ -77,6 +77,10 @@ detects an invalid implicit superclass call or cannot resolve their superclass. 
 sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
 otherwise eligible subclasses may be skipped.
 
+For a final class with at least one declared field or method, all fields and methods static, and no instance
+initializer, the generated constructor is private and includes a comment discouraging instantiation. Empty final
+classes retain their ordinary implicit-constructor visibility.
+
 Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
 precede fields, the last field takes precedence; existing declarations are never reordered.
 

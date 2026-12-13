@@ -110,6 +110,22 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void generatesPrivateUtilityConstructor(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "public final class Example {\n    public static void run() {}\n}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        final var result = Files.readString(file);
+        Assertions.assertTrue(result.contains("Instantiates a new example."), result);
+        Assertions.assertTrue(result.contains("private Example()"), result);
+        Assertions.assertTrue(result.contains("// Do not allow 'public' instantiation."), result);
+    }
+
     /**
      * Scanner excludes default ignored files.
      *
