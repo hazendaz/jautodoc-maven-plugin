@@ -26,8 +26,10 @@ import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
+import org.eclipse.jdt.core.dom.AnnotationTypeMemberDeclaration;
 import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
@@ -41,8 +43,10 @@ import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.TagElement;
+import org.eclipse.jdt.core.dom.TextElement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.TypeParameter;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jface.text.BadLocationException;
@@ -542,7 +546,7 @@ public final class JavaSourceProcessor {
             if (this.config.isCommentTypes() && this.shouldCommentByVisibility(node.getModifiers())) {
                 final var name = node.getName().getIdentifier();
                 final var desc = this.generator.generateTypeComment(name, node.isInterface(), false, false);
-                this.addJavadocEdit(node, desc, List.of());
+                this.addJavadocEdit(node, desc, this.buildTypeParameterTags(node.typeParameters()));
             }
             return true; // always recurse into body
         }
@@ -570,6 +574,18 @@ public final class JavaSourceProcessor {
         // ---- Field declarations ----
 
         @Override
+        public boolean visit(final EnumConstantDeclaration node) {
+            if (this.config.isCommentFields() && this.config.isVisibilityPublic()) {
+                var desc = this.generator.generateFieldComment(node.getName().getIdentifier());
+                if (this.config.isAddTodoForAutodoc()) {
+                    desc = "TODO " + desc;
+                }
+                this.addJavadocEdit(node, desc, List.of());
+            }
+            return true;
+        }
+
+        @Override
         public boolean visit(final FieldDeclaration node) {
             if (!this.config.isCommentFields() || !this.shouldCommentByVisibility(node.getModifiers())
                     || node.fragments().isEmpty()) {
@@ -586,6 +602,29 @@ public final class JavaSourceProcessor {
         }
 
         // ---- Method / constructor declarations ----
+
+        @Override
+        public boolean visit(final AnnotationTypeMemberDeclaration node) {
+            if (!this.config.isCommentMethods() || !this.config.isVisibilityPublic()) {
+                return true;
+            }
+            final var name = node.getName().getIdentifier();
+            final var isGetter = this.generator.isGetter(name, 0);
+            if (this.config.isGetterSetterOnly() && !isGetter || this.config.isExcludeGetterSetter() && isGetter) {
+                return true;
+            }
+            var desc = isGetter ? this.buildGetterDesc(name) : this.generator.generateMethodComment(name);
+            if (this.config.isAddTodoForAutodoc()) {
+                desc = "TODO " + desc;
+            }
+            final var returnType = node.getType().toString();
+            final var fieldName = isGetter ? this.generator.getFieldFromGetter(name) : null;
+            final var returnDesc = fieldName != null && !"boolean".equals(returnType) && !"Boolean".equals(returnType)
+                    ? this.generator.generateParamComment(fieldName)
+                    : this.generator.generateReturnComment(returnType);
+            this.addJavadocEdit(node, desc, List.of("@return " + returnDesc));
+            return true;
+        }
 
         @Override
         public boolean visit(final MethodDeclaration node) {
@@ -769,7 +808,7 @@ public final class JavaSourceProcessor {
          * @return the list
          */
         private List<String> buildMethodTags(final MethodDeclaration node, final boolean isGetter) {
-            final List<String> tags = new ArrayList<>();
+            final List<String> tags = this.buildTypeParameterTags(node.typeParameters());
 
             // @param
             for (final Object obj : node.parameters()) {
@@ -807,6 +846,15 @@ public final class JavaSourceProcessor {
             return tags;
         }
 
+        private List<String> buildTypeParameterTags(final List<?> parameters) {
+            final List<String> tags = new ArrayList<>();
+            for (final Object item : parameters) {
+                final var name = ((TypeParameter) item).getName().getIdentifier();
+                tags.add("@param <" + name + "> " + this.generator.generateParamComment(name));
+            }
+            return tags;
+        }
+
         // -------------------------------------------------------------------------
         // Edit builders
         // -------------------------------------------------------------------------
@@ -830,7 +878,7 @@ public final class JavaSourceProcessor {
                 return;
             }
 
-            final var isField = node instanceof FieldDeclaration;
+            final var isField = node instanceof FieldDeclaration || node instanceof EnumConstantDeclaration;
 
             final var existing = node.getJavadoc();
             final var mode = this.config.getMode();
@@ -857,7 +905,7 @@ public final class JavaSourceProcessor {
                         return;
                     }
                     case COMPLETE -> {
-                        this.completeMissingTags(node, existing, tagLines);
+                        this.completeJavadoc(node, existing, desc, tagLines, isField);
                         return;
                     }
                     default -> {
@@ -915,24 +963,24 @@ public final class JavaSourceProcessor {
             return false;
         }
 
-        // ---- COMPLETE-mode tag completion ----
+        // ---- COMPLETE-mode description and tag completion ----
 
         /**
-         * Complete missing tags.
+         * Complete missing description and tags.
          *
          * @param node
          *            the node
          * @param existing
          *            the existing
+         * @param description
+         *            the generated description
          * @param requiredTags
          *            the required tags
+         * @param isField
+         *            whether the declaration uses field formatting
          */
-        private void completeMissingTags(final BodyDeclaration node, final Javadoc existing,
-                final List<String> requiredTags) {
-            if (requiredTags.isEmpty() || !(node instanceof MethodDeclaration)) {
-                return;
-            }
-
+        private void completeJavadoc(final BodyDeclaration node, final Javadoc existing, final String description,
+                final List<String> requiredTags, final boolean isField) {
             // Collect already-present tags
             final Set<String> presentParams = new HashSet<>();
             final Set<String> presentThrows = new HashSet<>();
@@ -944,11 +992,24 @@ public final class JavaSourceProcessor {
                 final var tag = (TagElement) obj;
                 final var tagName = tag.getTagName();
                 if (tagName == null) {
-                    hasDescription |= !tag.fragments().isEmpty();
+                    for (final Object fragment : tag.fragments()) {
+                        if (!(fragment instanceof TextElement text) || !text.getText().isBlank()) {
+                            hasDescription = true;
+                        }
+                    }
                     continue;
                 }
                 hasBlockTags = true;
                 if ("@param".equals(tagName) && !tag.fragments().isEmpty()) {
+                    final var rawTag = this.source.substring(tag.getStartPosition(),
+                            tag.getStartPosition() + tag.getLength());
+                    final var genericMatcher = java.util.regex.Pattern
+                            .compile("@param\\s*<\\s*(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)\\s*>")
+                            .matcher(rawTag);
+                    if (genericMatcher.find()) {
+                        presentParams.add("<" + genericMatcher.group(1) + ">");
+                        continue;
+                    }
                     final var first = tag.fragments().get(0);
                     if (first instanceof SimpleName simpleName) {
                         presentParams.add(simpleName.getIdentifier());
@@ -982,6 +1043,54 @@ public final class JavaSourceProcessor {
                 }
             }
 
+            if (!hasDescription && !description.isEmpty()) {
+                if (!hasBlockTags) {
+                    final var indent = this.formatting.indent(node);
+                    final var text = this.buildJavadocText(description, missing, indent, isField);
+                    final var off = existing.getStartPosition();
+                    final var lineStart = this.lineStartOffset(off);
+                    final var leading = this.source.substring(lineStart, off);
+                    if (leading.isBlank()) {
+                        this.edits.add(new JavadocEdit(lineStart, off - lineStart + existing.getLength(), text));
+                    } else {
+                        this.edits.add(new JavadocEdit(off, existing.getLength(), text.substring(indent.length())));
+                    }
+                    return;
+                }
+                if (this.isSingleLineJavadoc(existing)) {
+                    final var indent = this.existingIndent(node, existing);
+                    final var raw = this.source.substring(existing.getStartPosition(),
+                            existing.getStartPosition() + existing.getLength());
+                    final var inner = raw.substring(3, raw.length() - 2).trim();
+                    final var sb = new StringBuilder();
+                    sb.append(indent).append("/**").append(this.lineSeparator);
+                    sb.append(indent).append(" * ").append(description).append(this.lineSeparator);
+                    sb.append(indent).append(" *").append(this.lineSeparator);
+                    for (final String existingLine : inner.split("\\R")) {
+                        final var line = existingLine.trim();
+                        if (!line.isEmpty()) {
+                            sb.append(indent).append(" * ")
+                                    .append(line.startsWith("*") ? line.substring(1).trim() : line)
+                                    .append(this.lineSeparator);
+                        }
+                    }
+                    for (final String line : missing) {
+                        sb.append(indent).append(" * ").append(line).append(this.lineSeparator);
+                    }
+                    sb.append(indent).append(" */");
+                    final var lineStart = this.lineStartOffset(existing.getStartPosition());
+                    this.edits.add(new JavadocEdit(lineStart,
+                            existing.getStartPosition() - lineStart + existing.getLength(), sb.toString()));
+                    return;
+                }
+                final var firstTag = this.firstBlockTagOffset(existing);
+                if (firstTag >= 0) {
+                    final var indent = this.existingIndent(node, existing);
+                    final var tagLineStart = this.lineStartOffset(firstTag);
+                    this.edits.add(new JavadocEdit(tagLineStart, 0,
+                            indent + " * " + description + this.lineSeparator + indent + " *" + this.lineSeparator));
+                }
+            }
             if (missing.isEmpty()) {
                 return;
             }
@@ -1027,6 +1136,29 @@ public final class JavaSourceProcessor {
             }
             sb.append(indent).append(' ');
             this.edits.add(new JavadocEdit(editStart, closePos - editStart, sb.toString()));
+        }
+
+        private String existingIndent(final BodyDeclaration node, final Javadoc existing) {
+            final var start = existing.getStartPosition();
+            final var leading = this.source.substring(this.lineStartOffset(start), start);
+            return leading.isBlank() ? leading : this.formatting.indent(node);
+        }
+
+        private boolean isSingleLineJavadoc(final Javadoc existing) {
+            final var raw = this.source.substring(existing.getStartPosition(),
+                    existing.getStartPosition() + existing.getLength());
+            return !raw.contains("\n") && !raw.contains("\r");
+        }
+
+        private int firstBlockTagOffset(final Javadoc existing) {
+            var first = -1;
+            for (final Object obj : existing.tags()) {
+                final var tag = (TagElement) obj;
+                if (tag.getTagName() != null && (first < 0 || tag.getStartPosition() < first)) {
+                    first = tag.getStartPosition();
+                }
+            }
+            return first;
         }
 
         // -------------------------------------------------------------------------

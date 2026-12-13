@@ -180,8 +180,8 @@ the final summary reports processed, modified, failed, and read-only-skipped cou
 | `<commentProtected>` | `commentProtected` | `boolean` | `true` | Include protected declarations. |
 | `<commentPrivate>` | `commentPrivate` | `boolean` | `true` | Include private declarations. |
 | `<commentTypes>` | `commentTypes` | `boolean` | `true` | Generate comments for classes, interfaces, enums, and annotation types. |
-| `<commentFields>` | `commentFields` | `boolean` | `true` | Generate comments for field declarations. |
-| `<commentMethods>` | `commentMethods` | `boolean` | `true` | Generate comments for methods and explicit constructors. |
+| `<commentFields>` | `commentFields` | `boolean` | `true` | Generate comments for field declarations and enum constants. |
+| `<commentMethods>` | `commentMethods` | `boolean` | `true` | Generate comments for methods, explicit constructors, and annotation elements. |
 
 Visibility settings apply to the declaration being documented. Turning off `<commentMethods>` also disables implicit
 constructor generation. `<headerOnly>true</headerOnly>` skips Javadoc processing altogether.
@@ -193,7 +193,7 @@ configuration errors.
 
 | Mode | Behavior |
 | --- | --- |
-| `complete` | Add Javadocs where none exist. For existing method and constructor Javadocs, preserve the current description and tags, then add only missing `@param`, `@return`, and declared `@throws`/`@exception` tags. It does not fill in a missing description. Existing type and field Javadocs are left as-is. |
+| `complete` | Add Javadocs where none exist. For existing Javadocs, add a missing description and applicable missing type-parameter, parameter, return, and exception tags while preserving existing descriptions and tags. |
 | `keep` | Leave every existing Javadoc unchanged and add generated Javadocs only where one is absent. |
 | `replace` | Replace existing Javadocs with generated descriptions and tags. If `<createDummyComment>false</createDummyComment>` suppresses the description and a method has no tags to write, no new Javadoc is produced. |
 
@@ -217,8 +217,10 @@ Getter/setter recognition uses naming and parameter-count heuristics: `getX`/`is
 with one parameter. It does not perform bean-property or return-type validation.
 
 Generated descriptions are based on names (for example, `processFile` becomes `Process file.`). For methods and
-constructors the plugin generates `@param` tags for parameters, `@return` for non-void methods, and `@throws` tags for
-declared exception types. These are brief name/type-derived descriptions, not inferred explanations of method behavior.
+constructors the plugin generates `@param` tags for parameters, `@return` for non-void methods and annotation elements,
+and `@throws` tags for declared exception types. Generic classes, interfaces, methods, and constructors also receive
+`@param <T>` tags for type parameters. These are brief name/type-derived descriptions, not inferred explanations of
+method behavior.
 For a multi-variable field declaration, the description is based on the first variable name because the Javadoc belongs
 to the whole declaration.
 
@@ -258,8 +260,9 @@ covered by engine tests, but does not override the Maven-goal limitation above.
 
 ### Javadoc generation and existing comments
 
-The plugin documents classes, interfaces, enums, annotation types, fields, methods, and explicit constructors, subject
-to configuration filters. It generates short descriptions from declaration names. It preserves comments and tags
+The plugin documents classes, interfaces, enums, enum constants, annotation types and elements, fields, methods, and
+explicit constructors, subject to configuration filters. Enum constants and annotation elements are treated as public
+for visibility filtering. It generates short descriptions from declaration names. It preserves comments and tags
 according to the selected mode. It does not claim semantic documentation or complete feature parity with Eclipse
 JAutodoc.
 
