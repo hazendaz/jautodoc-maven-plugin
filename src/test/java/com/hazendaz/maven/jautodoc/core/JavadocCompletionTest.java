@@ -1,0 +1,449 @@
+/*
+ * SPDX-License-Identifier: EPL-2.0
+ * See LICENSE file for details.
+ *
+ * Copyright 2018-2026 hazendaz
+ */
+package com.hazendaz.maven.jautodoc.core;
+
+import java.util.Arrays;
+
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+
+class JavadocCompletionTest {
+
+    @Test
+    void insertsMissingDescriptionsInsideSameLineAndMultilineJavadocs() {
+        final var source = """
+                class Example {
+                    /**
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int multiline(int value) { return value; }
+                    /** @param value caller value
+                     * @return computed result
+                     */
+                    int sameLine(int value) { return value; }
+                    /** @param value caller value
+                     * @return computed result
+                     * @throws IllegalStateException existing failure
+                     */
+                    int sameLineMultiple(int value) throws IllegalStateException { return value; }
+                    /**
+                     * Existing summary.
+                     * @param value existing value
+                     */
+                    void documented(int value) {}
+                }
+                """;
+        final var expected = """
+                /**
+                 * The Class Example.
+                 */
+                class Example {
+                    /**
+                     * Multiline.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int multiline(int value) { return value; }
+                    /**
+                     * Same line.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int sameLine(int value) { return value; }
+                    /**
+                     * Same line multiple.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     * @throws IllegalStateException existing failure
+                     */
+                    int sameLineMultiple(int value) throws IllegalStateException { return value; }
+                    /**
+                     * Existing summary.
+                     * @param value existing value
+                     */
+                    void documented(int value) {}
+                }
+                """;
+        final var output = new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source);
+        Assertions.assertEquals(expected, output);
+        JavadocCompletionTest.assertValidJava(output);
+        Assertions.assertEquals(output,
+                new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(output));
+    }
+
+    @Test
+    void completesDescriptionsWithoutChangingExistingTags() {
+        final var source = """
+                /**
+                 * @since 1.0
+                 */
+                class Counter {
+                    /**
+                     * @param count the initial count
+                     */
+                    Counter(int count) {}
+                    /**
+                     * @return the number of files, including failures
+                     */
+                    int getCount() { return count; }
+                    /**
+                     * @param amount the amount to add
+                     * @return the updated count
+                     */
+                    int add(int amount) { return count; }
+                    /**
+                     * @throws Exception when counting fails
+                     */
+                    void check() throws Exception {}
+                }
+                """;
+        final var expected = """
+                /**
+                 * The Class Counter.
+                 *
+                 * @since 1.0
+                 */
+                class Counter {
+                    /**
+                     * Instantiates a new counter.
+                     *
+                     * @param count the initial count
+                     */
+                    Counter(int count) {}
+                    /**
+                     * Gets the count.
+                     *
+                     * @return the number of files, including failures
+                     */
+                    int getCount() { return count; }
+                    /**
+                     * Add.
+                     *
+                     * @param amount the amount to add
+                     * @return the updated count
+                     */
+                    int add(int amount) { return count; }
+                    /**
+                     * Check.
+                     *
+                     * @throws Exception when counting fails
+                     */
+                    void check() throws Exception {}
+                }
+                """;
+        for (final var separator : new String[] { "\n", "\r\n", "\r" }) {
+            assertIdempotent(new JautodocConfiguration(), source.replace("\n", separator),
+                    expected.replace("\n", separator));
+        }
+    }
+
+    @Test
+    void preservesDescriptionsAndCompletesEmptyCommentsAndIndependentTags() {
+        final var source = """
+                /** {@link String} is a type.
+                 * <p>Another paragraph with {@code text}.</p>
+                 * @since 1.0
+                 */
+                class Example {
+                    /** */
+                    int count;
+                    /**
+                     * @return supplied result
+                     * @see String
+                     */
+                    int run(String name) { return 0; }
+                    /**
+                     * <p>Meaningful HTML.</p>
+                     * @return supplied result
+                     */
+                    int done() { return 0; }
+                }
+                """;
+        final var expected = """
+                /** {@link String} is a type.
+                 * <p>Another paragraph with {@code text}.</p>
+                 * @since 1.0
+                 */
+                class Example {
+                    /** The count. */
+                    int count;
+                    /**
+                     * Run.
+                     *
+                     * @return supplied result
+                     * @see String
+                     * @param name the name
+                     */
+                    int run(String name) { return 0; }
+                    /**
+                     * <p>Meaningful HTML.</p>
+                     * @return supplied result
+                     */
+                    int done() { return 0; }
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void documentsGenericTypesAndMethodsWithoutDuplicatingTypeOrValueParameters() {
+        final var source = """
+                /**
+                 * Container.
+                 * @param <T> existing element type
+                 */
+                class Box<T extends Comparable<T>, U extends Number> {
+                    /**
+                     * Convert.
+                     * @param <V> existing value type
+                     * @param input existing input
+                     */
+                    <V extends Comparable<V>, W> W convert(V input, W fallback) { return fallback; }
+                }
+                interface Mapper<K, V extends Comparable<V>> {}
+                """;
+        final var expected = """
+                /**
+                 * Container.
+                 * @param <T> existing element type
+                 * @param <U> the u
+                 */
+                class Box<T extends Comparable<T>, U extends Number> {
+                    /**
+                     * Convert.
+                     * @param <V> existing value type
+                     * @param input existing input
+                     * @param <W> the w
+                     * @param fallback the fallback
+                     * @return the w
+                     */
+                    <V extends Comparable<V>, W> W convert(V input, W fallback) { return fallback; }
+                }
+                /**
+                 * The Interface Mapper.
+                 *
+                 * @param <K> the k
+                 * @param <V> the v
+                 */
+                interface Mapper<K, V extends Comparable<V>> {}
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void documentsEnumConstantsWithArgumentsAndAnonymousBodies() {
+        final var source = """
+                /** State. */
+                enum State {
+                    // waiting for work
+                    WAITING(1),
+                    /** User documentation. */
+                    READY(2),
+                    RUNNING(
+                            3) {
+                    };
+                    State(int code) {}
+                }
+                """;
+        final var expected = """
+                /** State. */
+                enum State {
+                    // waiting for work
+                    /** The waiting. */
+                    WAITING(1),
+                    /** User documentation. */
+                    READY(2),
+                    /** The running. */
+                    RUNNING(
+                            3) {
+                    };
+                    State(int code) {}
+                }
+                """;
+        final var config = new JautodocConfiguration();
+        config.setCommentMethods(false);
+        assertIdempotent(config, source, expected);
+    }
+
+    @Test
+    void documentsAnnotationElementsWithAndWithoutDefaults() {
+        final var source = """
+                /** Settings. */
+                @interface Settings {
+                    String value();
+                    boolean autoClean() default true;
+                    /** Custom text.
+                     * @return existing value
+                     */
+                    int limit() default 3;
+                }
+                """;
+        final var expected = """
+                /** Settings. */
+                @interface Settings {
+                    /**
+                     * Value.
+                     *
+                     * @return the string
+                     */
+                    String value();
+                    /**
+                     * Auto clean.
+                     *
+                     * @return true, if successful
+                     */
+                    boolean autoClean() default true;
+                    /** Custom text.
+                     * @return existing value
+                     */
+                    int limit() default 3;
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void honorsModesAndGenerationFilters() {
+        final var source = """
+                /** @since 1 */
+                class Example<T> {
+                    /** @return original */
+                    T getValue() { return null; }
+                }
+                /** State. */
+                enum State { READY }
+                /** Options. */
+                @interface Options { String value(); }
+                """;
+        final var keep = new JautodocConfiguration();
+        keep.setMode(JautodocMode.KEEP);
+        keep.setCommentFields(false);
+        keep.setCommentMethods(false);
+        assertIdempotent(keep, source, source);
+
+        final var noDescriptions = new JautodocConfiguration();
+        noDescriptions.setCreateDummyComment(false);
+        noDescriptions.setCommentFields(false);
+        noDescriptions.setCommentMethods(false);
+        final var expected = source.replace("/** @since 1 */", """
+                /** @since 1
+                 * @param <T> the t
+                 */""");
+        assertIdempotent(noDescriptions, source, expected);
+
+        final var noPublic = new JautodocConfiguration();
+        noPublic.setVisibilityPublic(false);
+        noPublic.setCommentTypes(false);
+        noPublic.setCommentMethods(false);
+        assertIdempotent(noPublic, source, source);
+    }
+
+    @Test
+    void completesInlineTagsAndRespectsExistingIndentation() {
+        final var source = "/** Type. */\nclass Example {\n" + "  /** @return original */\n"
+                + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * @since 1\n" + "   */\n"
+                + "  int field;\n" + "}\n";
+        final var expected = "/** Type. */\nclass Example {\n" + "  /**\n" + "   * Calculate.\n" + "   *\n"
+                + "   * @return original\n" + "   * @param value the value\n" + "   */\n"
+                + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * The field.\n" + "   *\n"
+                + "   * @since 1\n" + "   */\n" + "  int field;\n" + "}\n";
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void genericConstructorsAndOrdinaryParametersHaveDistinctTags() {
+        final var source = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Constructor.
+                     * @param T existing value
+                     */
+                    <T> Example(T T) {}
+                }
+                """;
+        final var expected = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Constructor.
+                     * @param T existing value
+                     * @param <T> the t
+                     */
+                    <T> Example(T T) {}
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void enumAndAnnotationMembersRespectMethodFiltersAndReplacementMode() {
+        final var source = """
+                /** Type. */
+                enum State { /** Old. */ READY }
+                /** Type. */
+                @interface Options {
+                    /** Old. */
+                    String value();
+                    String getName() default "";
+                }
+                """;
+        final var replace = new JautodocConfiguration();
+        replace.setMode(JautodocMode.REPLACE);
+        replace.setCommentTypes(false);
+        replace.setGetterSetterOnly(true);
+        final var expected = """
+                /** Type. */
+                enum State { /** The ready. */ READY }
+                /** Type. */
+                @interface Options {
+                    /** Old. */
+                    String value();
+                    /**
+                     * Gets the name.
+                     *
+                     * @return the name
+                     */
+                    String getName() default "";
+                }
+                """;
+        assertIdempotent(replace, source, expected);
+        replace.setVisibilityPublic(false);
+        assertIdempotent(replace, source, source);
+    }
+
+    private static void assertIdempotent(final JautodocConfiguration config, final String input,
+            final String expected) {
+        final var engine = new StandaloneJautodocEngine(config);
+        Assertions.assertEquals(expected, engine.processSource(input));
+        Assertions.assertEquals(expected, engine.processSource(expected));
+    }
+
+    private static void assertValidJava(final String source) {
+        final var parser = ASTParser.newParser(AST.JLS21);
+        parser.setSource(source.toCharArray());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        final var options = JavaCore.getOptions();
+        options.put(JavaCore.COMPILER_SOURCE, "21");
+        options.put(JavaCore.COMPILER_COMPLIANCE, "21");
+        options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, "21");
+        parser.setCompilerOptions(options);
+        final var unit = (CompilationUnit) parser.createAST(null);
+        final var errors = Arrays.stream(unit.getProblems()).filter(IProblem::isError).map(IProblem::getMessage)
+                .toList();
+        Assertions.assertTrue(errors.isEmpty(), errors.toString());
+    }
+}
