@@ -23,6 +23,7 @@ import java.util.function.Consumer;
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.Annotation;
@@ -34,6 +35,7 @@ import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.Initializer;
 import org.eclipse.jdt.core.dom.Javadoc;
 import org.eclipse.jdt.core.dom.MarkerAnnotation;
 import org.eclipse.jdt.core.dom.MemberValuePair;
@@ -50,6 +52,7 @@ import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.TypeParameter;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
+import org.eclipse.jdt.core.dom.rewrite.ITrackedNodePosition;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.Document;
 
@@ -130,10 +133,15 @@ public final class JavaSourceProcessor {
      * @return the processed source
      */
     public String process(final String source, final Path file) {
-        return this.process(source, file, true);
+        return this.process(source, file, true, Set.of());
     }
 
     private String process(final String source, final Path file, final boolean generateConstructors) {
+        return this.process(source, file, generateConstructors, Set.of());
+    }
+
+    private String process(final String source, final Path file, final boolean generateConstructors,
+            final Set<Integer> generatedConstructorOffsets) {
         if (this.config.isHeaderOnly()) {
             return source; // header-only mode: skip all Javadoc changes
         }
@@ -161,7 +169,8 @@ public final class JavaSourceProcessor {
         final var fieldJavadocMap = this.buildFieldJavadocMap(cu, source);
 
         final List<JavadocEdit> edits = new ArrayList<>();
-        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits, false));
+        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits,
+                generatedConstructorOffsets, false));
 
         // Apply in descending offset order to preserve positions
         edits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
@@ -175,8 +184,8 @@ public final class JavaSourceProcessor {
             parser.setSource(documented.toCharArray());
             final var completedUnit = (CompilationUnit) parser.createAST(null);
             final List<JavadocEdit> orderingEdits = new ArrayList<>();
-            completedUnit
-                    .accept(new JavadocVisitor(documented, this.config, this.generator, Map.of(), orderingEdits, true));
+            completedUnit.accept(new JavadocVisitor(documented, this.config, this.generator, Map.of(), orderingEdits,
+                    Set.of(), true));
             orderingEdits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
             final var ordered = new StringBuilder(documented);
             for (final var edit : orderingEdits) {
@@ -270,7 +279,9 @@ public final class JavaSourceProcessor {
         parser.setCompilerOptions(options);
         final var cu = (CompilationUnit) parser.createAST(null);
         final var rewrite = ASTRewrite.create(cu.getAST());
-        final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(), false);
+        final List<ITrackedNodePosition> generatedUtilityConstructors = new ArrayList<>();
+        final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(),
+                Set.of(), false);
         cu.accept(new ASTVisitor() {
             @Override
             public boolean visit(final TypeDeclaration node) {
@@ -298,7 +309,15 @@ public final class JavaSourceProcessor {
                 constructor.setName(ast.newSimpleName(node.getName().getIdentifier()));
                 constructor.setBody(ast.newBlock());
                 final var modifiers = node.getModifiers();
-                if (Modifier.isPublic(modifiers) || JavaSourceProcessor.isImplicitlyPublic(node)) {
+                final var utilityClass = JavaSourceProcessor.isStaticUtilityClass(node);
+                if (utilityClass) {
+                    constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PRIVATE_KEYWORD));
+                    constructor.getBody().statements().add(rewrite.createStringPlaceholder(
+                            "// Do not allow 'public' instantiation.", ASTNode.EMPTY_STATEMENT));
+                    if (JavaSourceProcessor.this.config.isUseMarkdown()) {
+                        generatedUtilityConstructors.add(rewrite.track(constructor));
+                    }
+                } else if (Modifier.isPublic(modifiers) || JavaSourceProcessor.isImplicitlyPublic(node)) {
                     constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PUBLIC_KEYWORD));
                 } else if (Modifier.isProtected(modifiers)) {
                     constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PROTECTED_KEYWORD));
@@ -336,7 +355,36 @@ public final class JavaSourceProcessor {
             throw new IllegalStateException("Unable to insert implicit constructors", e);
         }
         final var rewritten = document.get();
-        return this.config.isUseMarkdown() ? this.process(rewritten, null, false) : rewritten;
+        if (this.config.isUseMarkdown()) {
+            final Set<Integer> offsets = new HashSet<>();
+            for (final var position : generatedUtilityConstructors) {
+                offsets.add(position.getStartPosition());
+            }
+            return this.process(rewritten, null, false, offsets);
+        }
+        return rewritten;
+    }
+
+    private static boolean isStaticUtilityClass(final TypeDeclaration node) {
+        if (!Modifier.isFinal(node.getModifiers()) || node.getFields().length + node.getMethods().length == 0) {
+            return false;
+        }
+        for (final FieldDeclaration field : node.getFields()) {
+            if (!Modifier.isStatic(field.getModifiers())) {
+                return false;
+            }
+        }
+        for (final MethodDeclaration method : node.getMethods()) {
+            if (!Modifier.isStatic(method.getModifiers())) {
+                return false;
+            }
+        }
+        for (final Object declaration : node.bodyDeclarations()) {
+            if (declaration instanceof Initializer initializer && !Modifier.isStatic(initializer.getModifiers())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -567,6 +615,8 @@ public final class JavaSourceProcessor {
         private final Map<String, String> fieldJavadocMap;
         /** The edits. */
         private final List<JavadocEdit> edits;
+        /** The positions of newly generated utility constructors. */
+        private final Set<Integer> generatedConstructorOffsets;
         /** The formatting. */
         private final SourceFormatting formatting;
         /** The line separator. */
@@ -588,12 +638,14 @@ public final class JavaSourceProcessor {
          *            the edits
          */
         JavadocVisitor(final String source, final JautodocConfiguration config, final CommentTextGenerator generator,
-                final Map<String, String> fieldJavadocMap, final List<JavadocEdit> edits, final boolean orderingOnly) {
+                final Map<String, String> fieldJavadocMap, final List<JavadocEdit> edits,
+                final Set<Integer> generatedConstructorOffsets, final boolean orderingOnly) {
             this.source = source;
             this.config = config;
             this.generator = generator;
             this.fieldJavadocMap = fieldJavadocMap;
             this.edits = edits;
+            this.generatedConstructorOffsets = generatedConstructorOffsets;
             this.formatting = new SourceFormatting(config);
             this.lineSeparator = SourceFormatting.lineSeparator(source);
             this.orderingOnly = orderingOnly;
@@ -689,7 +741,9 @@ public final class JavaSourceProcessor {
         @Override
         public boolean visit(final MethodDeclaration node) {
             // Skip methods that override/implement a parent or interface method
-            if (!this.config.isCommentMethods() || !this.shouldCommentByVisibility(node.getModifiers())
+            if (!this.config.isCommentMethods()
+                    || !this.shouldCommentByVisibility(node.getModifiers())
+                            && !this.generatedConstructorOffsets.contains(node.getStartPosition())
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
                 return true;
             }
