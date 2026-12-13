@@ -846,6 +846,14 @@ public final class JavaSourceProcessor {
             return tags;
         }
 
+        /**
+         * Build type parameter tags.
+         *
+         * @param parameters
+         *            the parameters
+         *
+         * @return the list
+         */
         private List<String> buildTypeParameterTags(final List<?> parameters) {
             final List<String> tags = new ArrayList<>();
             for (final Object item : parameters) {
@@ -1145,18 +1153,44 @@ public final class JavaSourceProcessor {
             this.edits.add(new JavadocEdit(editStart, closePos - editStart, sb.toString()));
         }
 
+        /**
+         * Existing indent.
+         *
+         * @param node
+         *            the node
+         * @param existing
+         *            the existing
+         *
+         * @return the string
+         */
         private String existingIndent(final BodyDeclaration node, final Javadoc existing) {
             final var start = existing.getStartPosition();
             final var leading = this.source.substring(this.lineStartOffset(start), start);
             return leading.isBlank() ? leading : this.formatting.indent(node);
         }
 
+        /**
+         * Is single line javadoc.
+         *
+         * @param existing
+         *            the existing
+         *
+         * @return true, if successful
+         */
         private boolean isSingleLineJavadoc(final Javadoc existing) {
             final var raw = this.source.substring(existing.getStartPosition(),
                     existing.getStartPosition() + existing.getLength());
             return !raw.contains("\n") && !raw.contains("\r");
         }
 
+        /**
+         * First block tag offset.
+         *
+         * @param existing
+         *            the existing
+         *
+         * @return the int
+         */
         private int firstBlockTagOffset(final Javadoc existing) {
             var first = -1;
             for (final Object obj : existing.tags()) {

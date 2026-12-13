@@ -16,8 +16,20 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+/**
+ * The Class JavadocCompletionTest.
+ */
 class JavadocCompletionTest {
 
+    /**
+     * Instantiates a new javadoc completion test.
+     */
+    JavadocCompletionTest() {
+    }
+
+    /**
+     * Inserts missing descriptions inside same line and multiline javadocs.
+     */
     @Test
     void insertsMissingDescriptionsInsideSameLineAndMultilineJavadocs() {
         final var source = """
@@ -84,6 +96,9 @@ class JavadocCompletionTest {
                 new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(output));
     }
 
+    /**
+     * Completes descriptions without changing existing tags.
+     */
     @Test
     void completesDescriptionsWithoutChangingExistingTags() {
         final var source = """
@@ -150,6 +165,9 @@ class JavadocCompletionTest {
         }
     }
 
+    /**
+     * Preserves descriptions and completes empty comments and independent tags.
+     */
     @Test
     void preservesDescriptionsAndCompletesEmptyCommentsAndIndependentTags() {
         final var source = """
@@ -198,6 +216,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Documents generic types and methods without duplicating type or value parameters.
+     */
     @Test
     void documentsGenericTypesAndMethodsWithoutDuplicatingTypeOrValueParameters() {
         final var source = """
@@ -243,6 +264,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Documents enum constants with arguments and anonymous bodies.
+     */
     @Test
     void documentsEnumConstantsWithArgumentsAndAnonymousBodies() {
         final var source = """
@@ -278,6 +302,9 @@ class JavadocCompletionTest {
         assertIdempotent(config, source, expected);
     }
 
+    /**
+     * Documents annotation elements with and without defaults.
+     */
     @Test
     void documentsAnnotationElementsWithAndWithoutDefaults() {
         final var source = """
@@ -315,6 +342,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Honors modes and generation filters.
+     */
     @Test
     void honorsModesAndGenerationFilters() {
         final var source = """
@@ -351,6 +381,9 @@ class JavadocCompletionTest {
         assertIdempotent(noPublic, source, source);
     }
 
+    /**
+     * Completes inline tags and respects existing indentation.
+     */
     @Test
     void completesInlineTagsAndRespectsExistingIndentation() {
         final var source = "/** Type. */\nclass Example {\n" + "  /** @return original */\n"
@@ -363,6 +396,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Generic constructors and ordinary parameters have distinct tags.
+     */
     @Test
     void genericConstructorsAndOrdinaryParametersHaveDistinctTags() {
         final var source = """
@@ -389,6 +425,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Enum and annotation members respect method filters and replacement mode.
+     */
     @Test
     void enumAndAnnotationMembersRespectMethodFiltersAndReplacementMode() {
         final var source = """
@@ -425,6 +464,16 @@ class JavadocCompletionTest {
         assertIdempotent(replace, source, source);
     }
 
+    /**
+     * Assert idempotent.
+     *
+     * @param config
+     *            the config
+     * @param input
+     *            the input
+     * @param expected
+     *            the expected
+     */
     private static void assertIdempotent(final JautodocConfiguration config, final String input,
             final String expected) {
         final var engine = new StandaloneJautodocEngine(config);
@@ -432,6 +481,12 @@ class JavadocCompletionTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Assert valid java.
+     *
+     * @param source
+     *            the source
+     */
     private static void assertValidJava(final String source) {
         final var parser = ASTParser.newParser(AST.JLS21);
         parser.setSource(source.toCharArray());

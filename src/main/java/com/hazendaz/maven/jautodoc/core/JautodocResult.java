@@ -50,6 +50,8 @@ public final class JautodocResult {
     }
 
     /**
+     * Gets the processed count.
+     *
      * @return the number of files considered, including failures and read-only files
      */
     public int getProcessedCount() {
@@ -57,6 +59,8 @@ public final class JautodocResult {
     }
 
     /**
+     * Gets the modified count.
+     *
      * @return the number of changed files successfully written
      */
     public int getModifiedCount() {
