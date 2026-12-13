@@ -201,9 +201,9 @@ class JavadocCompletionTest {
                     /**
                      * Run.
                      *
+                     * @param name the name
                      * @return supplied result
                      * @see String
-                     * @param name the name
                      */
                     int run(String name) { return 0; }
                     /**
@@ -246,8 +246,8 @@ class JavadocCompletionTest {
                     /**
                      * Convert.
                      * @param <V> existing value type
-                     * @param input existing input
                      * @param <W> the w
+                     * @param input existing input
                      * @param fallback the fallback
                      * @return the w
                      */
@@ -369,8 +369,9 @@ class JavadocCompletionTest {
         noDescriptions.setCommentFields(false);
         noDescriptions.setCommentMethods(false);
         final var expected = source.replace("/** @since 1 */", """
-                /** @since 1
+                /**
                  * @param <T> the t
+                 * @since 1
                  */""");
         assertIdempotent(noDescriptions, source, expected);
 
@@ -390,7 +391,7 @@ class JavadocCompletionTest {
                 + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * @since 1\n" + "   */\n"
                 + "  int field;\n" + "}\n";
         final var expected = "/** Type. */\nclass Example {\n" + "  /**\n" + "   * Calculate.\n" + "   *\n"
-                + "   * @return original\n" + "   * @param value the value\n" + "   */\n"
+                + "   * @param value the value\n" + "   * @return original\n" + "   */\n"
                 + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * The field.\n" + "   *\n"
                 + "   * @since 1\n" + "   */\n" + "  int field;\n" + "}\n";
         assertIdempotent(new JautodocConfiguration(), source, expected);
@@ -416,10 +417,202 @@ class JavadocCompletionTest {
                 class Example {
                     /**
                      * Constructor.
-                     * @param T existing value
                      * @param <T> the t
+                     * @param T existing value
                      */
                     <T> Example(T T) {}
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void insertsGenericParametersBeforeAnExistingReturnAndRetainsInlineClosing() {
+        final var source = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Processes the supplied value.
+                     *
+                     * @return manually described value
+                     */
+                    <T> T process(T value) { return value; }
+                    /** Existing.
+                     * @deprecated manual reason
+                     * @since 1 */
+                    void existing() {}
+                }
+                """;
+        final var expected = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Processes the supplied value.
+                     *
+                     * @param <T> the t
+                     * @param value the value
+                     * @return manually described value
+                     */
+                    <T> T process(T value) { return value; }
+                    /** Existing.
+                     * @since 1
+                     * @deprecated manual reason */
+                    void existing() {}
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void ordersExistingAndGeneratedTagsByDeclarationWithoutChangingTheirText() {
+        final var source = """
+                /**
+                 * A container with a manual description.
+                 * @param <Z> existing second type
+                 * @custom keep this tag
+                 * @since 1.0
+                 */
+                class Container<A, Z> {
+                    /**
+                     * Converts a value.
+                     * @throws IllegalStateException existing second failure
+                     *   with a continuation.
+                     * @return manually described result
+                     * @param input manually described input
+                     * @param <R> existing result type
+                     * @exception IllegalArgumentException existing first failure
+                     * @see String
+                     * @customTag keep custom text
+                     */
+                    <T, R> R convert(T input, Class<R> type)
+                            throws IllegalArgumentException, IllegalStateException { return null; }
+                    /**
+                     * Creates a container.
+                     * @param value caller's value
+                     * @throws IllegalStateException existing failure
+                     */
+                    <X, Y> Container(X value, Y other) throws IllegalStateException {}
+                    /**
+                     * Missing return.
+                     * @throws IllegalStateException existing failure
+                     */
+                    int missingReturn() throws IllegalStateException { return 1; }
+                    /**
+                     * Missing exceptions.
+                     * @return existing result
+                     * @throws IllegalStateException second failure
+                     */
+                    int missingThrows() throws IllegalArgumentException, IllegalStateException { return 1; }
+                }
+                """;
+        final var expected = """
+                /**
+                 * A container with a manual description.
+                 * @param <A> the a
+                 * @param <Z> existing second type
+                 * @since 1.0
+                 * @custom keep this tag
+                 */
+                class Container<A, Z> {
+                    /**
+                     * Converts a value.
+                     * @param <T> the t
+                     * @param <R> existing result type
+                     * @param input manually described input
+                     * @param type the type
+                     * @return manually described result
+                     * @exception IllegalArgumentException existing first failure
+                     * @throws IllegalStateException existing second failure
+                     *   with a continuation.
+                     * @see String
+                     * @customTag keep custom text
+                     */
+                    <T, R> R convert(T input, Class<R> type)
+                            throws IllegalArgumentException, IllegalStateException { return null; }
+                    /**
+                     * Creates a container.
+                     * @param <X> the x
+                     * @param <Y> the y
+                     * @param value caller's value
+                     * @param other the other
+                     * @throws IllegalStateException existing failure
+                     */
+                    <X, Y> Container(X value, Y other) throws IllegalStateException {}
+                    /**
+                     * Missing return.
+                     * @return the int
+                     * @throws IllegalStateException existing failure
+                     */
+                    int missingReturn() throws IllegalStateException { return 1; }
+                    /**
+                     * Missing exceptions.
+                     * @return existing result
+                     * @throws IllegalArgumentException the illegal argument exception
+                     * @throws IllegalStateException second failure
+                     */
+                    int missingThrows() throws IllegalArgumentException, IllegalStateException { return 1; }
+                }
+                """;
+        for (final var separator : new String[] { "\n", "\r\n", "\r" }) {
+            assertIdempotent(new JautodocConfiguration(), source.replace("\n", separator),
+                    expected.replace("\n", separator));
+        }
+    }
+
+    @Test
+    void ordersTagsOnAllApplicableDeclarationKinds() {
+        final var source = """
+                /** Interface.
+                 * @since 1
+                 */
+                interface Mapper<T> {}
+                /** Enum.
+                 * @deprecated old
+                 * @see String
+                 */
+                enum State { /** Ready. */ READY }
+                /** Annotation. */
+                @interface Options {
+                    /** Value.
+                     * @since 1
+                     */
+                    String value();
+                }
+                /** Class. */
+                class Example {
+                    /** Field.
+                     * @since 1
+                     * @see String
+                     */
+                    int field;
+                }
+                """;
+        final var expected = """
+                /** Interface.
+                 * @param <T> the t
+                 * @since 1
+                 */
+                interface Mapper<T> {}
+                /** Enum.
+                 * @see String
+                 * @deprecated old
+                 */
+                enum State { /** Ready. */ READY }
+                /** Annotation. */
+                @interface Options {
+                    /** Value.
+                     * @return the string
+                     * @since 1
+                     */
+                    String value();
+                }
+                /** Class. */
+                class Example {
+                    /** Field.
+                     * @see String
+                     * @since 1
+                     */
+                    int field;
                 }
                 """;
         assertIdempotent(new JautodocConfiguration(), source, expected);

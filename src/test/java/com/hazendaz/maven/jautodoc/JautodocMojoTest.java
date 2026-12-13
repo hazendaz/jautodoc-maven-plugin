@@ -110,6 +110,40 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void completesTagsInOrderAndDoesNotRewriteOnSecondExecution(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        final var expected = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @param <T> the t
+                     * @param value the value
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        Files.writeString(file, source);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
+    }
+
     /**
      * Scanner excludes default ignored files.
      *

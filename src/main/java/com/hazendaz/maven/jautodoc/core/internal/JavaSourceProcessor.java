@@ -161,7 +161,7 @@ public final class JavaSourceProcessor {
         final var fieldJavadocMap = this.buildFieldJavadocMap(cu, source);
 
         final List<JavadocEdit> edits = new ArrayList<>();
-        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits));
+        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits, false));
 
         // Apply in descending offset order to preserve positions
         edits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
@@ -170,7 +170,20 @@ public final class JavaSourceProcessor {
         for (final JavadocEdit edit : edits) {
             sb.replace(edit.offset, edit.offset + edit.length, edit.text);
         }
-        final var documented = sb.toString();
+        var documented = sb.toString();
+        if (this.config.getMode() == JautodocMode.COMPLETE) {
+            parser.setSource(documented.toCharArray());
+            final var completedUnit = (CompilationUnit) parser.createAST(null);
+            final List<JavadocEdit> orderingEdits = new ArrayList<>();
+            completedUnit
+                    .accept(new JavadocVisitor(documented, this.config, this.generator, Map.of(), orderingEdits, true));
+            orderingEdits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
+            final var ordered = new StringBuilder(documented);
+            for (final var edit : orderingEdits) {
+                ordered.replace(edit.offset, edit.offset + edit.length, edit.text);
+            }
+            documented = ordered.toString();
+        }
         if (generateConstructors && this.config.isGenerateImplicitConstructors() && this.config.isCommentTypes()
                 && this.config.isCommentMethods() && this.config.isCreateDummyComment()) {
             final var root = JavaSourceProcessor.sourceRoot(cu, file);
@@ -257,7 +270,7 @@ public final class JavaSourceProcessor {
         parser.setCompilerOptions(options);
         final var cu = (CompilationUnit) parser.createAST(null);
         final var rewrite = ASTRewrite.create(cu.getAST());
-        final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>());
+        final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(), false);
         cu.accept(new ASTVisitor() {
             @Override
             public boolean visit(final TypeDeclaration node) {
@@ -558,6 +571,7 @@ public final class JavaSourceProcessor {
         private final SourceFormatting formatting;
         /** The line separator. */
         private final String lineSeparator;
+        private final boolean orderingOnly;
 
         /**
          * Instantiates a new javadoc visitor.
@@ -574,7 +588,7 @@ public final class JavaSourceProcessor {
          *            the edits
          */
         JavadocVisitor(final String source, final JautodocConfiguration config, final CommentTextGenerator generator,
-                final Map<String, String> fieldJavadocMap, final List<JavadocEdit> edits) {
+                final Map<String, String> fieldJavadocMap, final List<JavadocEdit> edits, final boolean orderingOnly) {
             this.source = source;
             this.config = config;
             this.generator = generator;
@@ -582,6 +596,7 @@ public final class JavaSourceProcessor {
             this.edits = edits;
             this.formatting = new SourceFormatting(config);
             this.lineSeparator = SourceFormatting.lineSeparator(source);
+            this.orderingOnly = orderingOnly;
         }
 
         // ---- Type declarations ----
@@ -945,6 +960,20 @@ public final class JavaSourceProcessor {
                     : null;
             final var mode = this.config.getMode();
 
+            if (this.orderingOnly) {
+                if (markdown != null) {
+                    final var ordered = MarkdownJavadoc.order(markdown.text(), markdown.indentation(), tagLines,
+                            this.lineSeparator);
+                    if (!ordered.equals(markdown.text())) {
+                        this.edits.add(new JavadocEdit(markdown.startOffset(),
+                                markdown.endOffset() - markdown.startOffset(), ordered));
+                    }
+                } else if (existing != null) {
+                    this.orderJavadoc(node, existing, tagLines);
+                }
+                return;
+            }
+
             if (markdown != null) {
                 this.processMarkdownJavadoc(node, markdown, desc, tagLines, isField, mode);
                 return;
@@ -998,6 +1027,34 @@ public final class JavaSourceProcessor {
             } else {
                 this.edits.add(new JavadocEdit(node.getStartPosition(), 0,
                         this.lineSeparator + javadocText + this.lineSeparator + indent));
+            }
+        }
+
+        private void orderJavadoc(final BodyDeclaration node, final Javadoc existing, final List<String> requiredTags) {
+            final var start = existing.getStartPosition();
+            final var raw = this.source.substring(start, start + existing.getLength());
+            final List<Integer> tags = new ArrayList<>();
+            for (final Object item : existing.tags()) {
+                final var tag = (TagElement) item;
+                if (tag.getTagName() != null) {
+                    tags.add(tag.getStartPosition() - start);
+                }
+            }
+            final var close = raw.length() - 2;
+            var end = close;
+            while (end > 0 && raw.charAt(end - 1) != '\n' && raw.charAt(end - 1) != '\r') {
+                end--;
+            }
+            if (!raw.substring(end, close).isBlank()) {
+                end = close;
+                while (end > 0 && (raw.charAt(end - 1) == ' ' || raw.charAt(end - 1) == '\t')) {
+                    end--;
+                }
+            }
+            final var ordered = BlockTagOrdering.order(raw, tags, end, requiredTags, this.lineSeparator,
+                    this.existingIndent(node, existing) + " * ");
+            if (!ordered.equals(raw)) {
+                this.edits.add(new JavadocEdit(start, existing.getLength(), ordered));
             }
         }
 

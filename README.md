@@ -247,6 +247,9 @@ configuration errors.
 | `replace` | Replace existing Javadocs with generated descriptions and tags. If `<createDummyComment>false</createDummyComment>` suppresses the description and a method has no tags to write, no new Javadoc is produced. |
 
 In all modes, generation remains subject to visibility, type/field/method switches, and the getter/setter filters.
+In `complete` mode, block tags are ordered with type parameters and then value parameters in declaration order,
+followed by return, exception, see, since, deprecated, and other tags. Existing tag text, including custom tags and
+continuation lines, is retained. The same ordering applies to traditional and Markdown comments.
 
 ### Documentation format
 

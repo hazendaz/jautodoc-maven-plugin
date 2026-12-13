@@ -156,7 +156,17 @@ final class MarkdownJavadoc {
                     lineSeparator, afterDescription.openFenceOffset() >= 0);
             completed = MarkdownJavadoc.insert(completed, insertion, textToInsert);
         }
-        return completed;
+        return MarkdownJavadoc.order(completed, indentation, requiredTags, lineSeparator);
+    }
+
+    static String order(final String text, final String indentation, final List<String> requiredTags,
+            final String lineSeparator) {
+        final var parsed = MarkdownJavadoc.parse(text);
+        final var lines = MarkdownJavadoc.lines(text);
+        final var end = parsed.openFenceOffset() >= 0 ? parsed.openFenceOffset()
+                : MarkdownJavadoc.tagInsertionOffset(text, lines);
+        return BlockTagOrdering.order(text, parsed.tagOffsets(), end, requiredTags, lineSeparator,
+                indentation + "/// ");
     }
 
     /**
@@ -249,6 +259,7 @@ final class MarkdownJavadoc {
         var fenceChar = '\0';
         var fenceLength = 0;
         var hasDescription = false;
+        final List<Integer> tagOffsets = new ArrayList<>();
 
         for (final var line : lines) {
             final var content = MarkdownJavadoc.content(line.text());
@@ -262,8 +273,16 @@ final class MarkdownJavadoc {
                 continue;
             }
 
+            if (MarkdownJavadoc.indentationWidth(content) >= 4) {
+                if (firstTagOffset < 0 && !trimmed.isBlank()) {
+                    hasDescription = true;
+                }
+                continue;
+            }
+
             final var tag = MarkdownJavadoc.blockTag(trimmed);
             if (tag != null) {
+                tagOffsets.add(line.end() - trimmed.length());
                 if (firstTagOffset < 0) {
                     firstTagOffset = line.start();
                 }
@@ -299,7 +318,7 @@ final class MarkdownJavadoc {
                 hasDescription = true;
             }
         }
-        return new Parsed(params, throwsTags, hasReturn, hasDescription, firstTagOffset, openFenceOffset);
+        return new Parsed(params, throwsTags, hasReturn, hasDescription, firstTagOffset, openFenceOffset, tagOffsets);
     }
 
     private static List<String> missingTags(final List<String> requiredTags, final Parsed parsed) {
@@ -406,8 +425,11 @@ final class MarkdownJavadoc {
             return null;
         }
         final var value = text.stripLeading();
-        final var end = value.indexOf(' ');
-        return end < 0 ? value : value.substring(0, end);
+        var end = 0;
+        while (end < value.length() && !Character.isWhitespace(value.charAt(end))) {
+            end++;
+        }
+        return value.substring(0, end);
     }
 
     private static Fence fence(final String text) {
@@ -456,6 +478,20 @@ final class MarkdownJavadoc {
             index++;
         }
         return index;
+    }
+
+    private static int indentationWidth(final String value) {
+        var width = 0;
+        for (var i = 0; i < value.length(); i++) {
+            if (value.charAt(i) == ' ') {
+                width++;
+            } else if (value.charAt(i) == '\t') {
+                width += 4 - width % 4;
+            } else {
+                break;
+            }
+        }
+        return width;
     }
 
     private static String stripOneTrailingSpace(final String value) {
@@ -527,6 +563,6 @@ final class MarkdownJavadoc {
     }
 
     private record Parsed(Set<String> params, Set<String> throwsTags, boolean hasReturn, boolean hasDescription,
-            int firstTagOffset, int openFenceOffset) {
+            int firstTagOffset, int openFenceOffset, List<Integer> tagOffsets) {
     }
 }
