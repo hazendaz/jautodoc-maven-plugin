@@ -7,6 +7,7 @@
 package com.hazendaz.maven.jautodoc.core.internal;
 
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
+import com.hazendaz.maven.jautodoc.core.JautodocMode;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -129,18 +130,28 @@ public final class JavaSourceProcessor {
      * @return the processed source
      */
     public String process(final String source, final Path file) {
+        return this.process(source, file, true);
+    }
+
+    private String process(final String source, final Path file, final boolean generateConstructors) {
         if (this.config.isHeaderOnly()) {
             return source; // header-only mode: skip all Javadoc changes
         }
+        if (this.config.isUseMarkdown() && this.config.getJavaLanguageLevel() < 23) {
+            throw new IllegalArgumentException("Markdown Javadoc requires the project compiler source/release level "
+                    + "to be Java 23 or newer; detected Java " + this.config.getJavaLanguageLevel());
+        }
 
-        final var parser = ASTParser.newParser(AST.JLS21);
+        final var parser = ASTParser.newParser(AST.getJLSLatest());
         parser.setSource(source.toCharArray());
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
 
         final Map<String, String> options = JavaCore.getOptions();
-        options.put(JavaCore.COMPILER_SOURCE, "21");
-        options.put(JavaCore.COMPILER_COMPLIANCE, "21");
-        options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, "21");
+        final var javaVersion = JavaSourceProcessor
+                .javaVersionOption(JavaSourceProcessor.parserLanguageLevel(this.config.getJavaLanguageLevel()));
+        options.put(JavaCore.COMPILER_SOURCE, javaVersion);
+        options.put(JavaCore.COMPILER_COMPLIANCE, javaVersion);
+        options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, javaVersion);
         new SourceFormatting(this.config).configure(options);
         parser.setCompilerOptions(options);
 
@@ -160,7 +171,7 @@ public final class JavaSourceProcessor {
             sb.replace(edit.offset, edit.offset + edit.length, edit.text);
         }
         final var documented = sb.toString();
-        if (this.config.isGenerateImplicitConstructors() && this.config.isCommentTypes()
+        if (generateConstructors && this.config.isGenerateImplicitConstructors() && this.config.isCommentTypes()
                 && this.config.isCommentMethods() && this.config.isCreateDummyComment()) {
             final var root = JavaSourceProcessor.sourceRoot(cu, file);
             final var unitName = root == null ? "Source.java"
@@ -168,6 +179,28 @@ public final class JavaSourceProcessor {
             return this.generateImplicitConstructors(documented, options, root, unitName);
         }
         return documented;
+    }
+
+    private static String javaVersionOption(final int version) {
+        return version < 9 ? "1." + version : Integer.toString(version);
+    }
+
+    /**
+     * Keeps the historical Java 21 parser baseline for traditional projects, while using configured Java 23+ levels for
+     * Markdown comments and clamping newer language levels to the parser's latest supported version.
+     *
+     * @param configuredLevel
+     *            the configured project level
+     *
+     * @return the parser level
+     */
+    public static int parserLanguageLevel(final int configuredLevel) {
+        if (configuredLevel < 23) {
+            return 21;
+        }
+        final var latest = JavaCore.latestSupportedJavaVersion();
+        final var latestLevel = Integer.parseInt(latest.startsWith("1.") ? latest.substring(2) : latest);
+        return Math.min(configuredLevel, latestLevel);
     }
 
     /**
@@ -213,7 +246,7 @@ public final class JavaSourceProcessor {
      */
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
             final Path sourceRoot, final String unitName) {
-        final var parser = ASTParser.newParser(AST.JLS21);
+        final var parser = ASTParser.newParser(AST.getJLSLatest());
         parser.setSource(source.toCharArray());
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
         parser.setUnitName(unitName);
@@ -259,15 +292,17 @@ public final class JavaSourceProcessor {
                 } else if (Modifier.isPrivate(modifiers)) {
                     constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PRIVATE_KEYWORD));
                 }
-                final var javadoc = ast.newJavadoc();
-                final var tag = ast.newTagElement();
-                final var text = ast.newTextElement();
-                final var prefix = JavaSourceProcessor.this.config.isAddTodoForAutodoc() ? "TODO " : "";
-                text.setText(prefix + JavaSourceProcessor.this.generator
-                        .generateConstructorComment(node.getName().getIdentifier()));
-                tag.fragments().add(text);
-                javadoc.tags().add(tag);
-                constructor.setJavadoc(javadoc);
+                if (!JavaSourceProcessor.this.config.isUseMarkdown()) {
+                    final var javadoc = ast.newJavadoc();
+                    final var tag = ast.newTagElement();
+                    final var text = ast.newTextElement();
+                    final var prefix = JavaSourceProcessor.this.config.isAddTodoForAutodoc() ? "TODO " : "";
+                    text.setText(prefix + JavaSourceProcessor.this.generator
+                            .generateConstructorComment(node.getName().getIdentifier()));
+                    tag.fragments().add(text);
+                    javadoc.tags().add(tag);
+                    constructor.setJavadoc(javadoc);
+                }
                 final var declarations = rewrite.getListRewrite(node, TypeDeclaration.BODY_DECLARATIONS_PROPERTY);
                 final var fields = node.getFields();
                 final var methods = node.getMethods();
@@ -287,7 +322,8 @@ public final class JavaSourceProcessor {
         } catch (final BadLocationException e) {
             throw new IllegalStateException("Unable to insert implicit constructors", e);
         }
-        return document.get();
+        final var rewritten = document.get();
+        return this.config.isUseMarkdown() ? this.process(rewritten, null, false) : rewritten;
     }
 
     /**
@@ -482,6 +518,15 @@ public final class JavaSourceProcessor {
                     for (final Object obj : node.fragments()) {
                         final var frag = (VariableDeclarationFragment) obj;
                         map.put(frag.getName().getIdentifier(), text);
+                    }
+                } else if (JavaSourceProcessor.this.config.getJavaLanguageLevel() >= 23
+                        || JavaSourceProcessor.this.config.isSwitchDocStyle()) {
+                    final var markdown = MarkdownJavadoc.find(source, node.getStartPosition());
+                    if (markdown != null) {
+                        for (final Object obj : node.fragments()) {
+                            final var frag = (VariableDeclarationFragment) obj;
+                            map.put(frag.getName().getIdentifier(), markdown.text());
+                        }
                     }
                 }
                 return true;
@@ -764,13 +809,15 @@ public final class JavaSourceProcessor {
          */
         private static String extractMainDescFromJavadocText(final String javadocText,
                 final boolean firstSentenceOnly) {
-            // Strip /** ... */ delimiters
-            final var stripped = javadocText.replaceAll("^/\\*+", "").replaceAll("\\*/$", "").trim();
+            final var markdown = javadocText.stripLeading().startsWith("///");
+            final var stripped = markdown ? javadocText : javadocText.replaceAll("^/\\*+", "").replaceAll("\\*/$", "");
             final var lines = stripped.split("\r?\n", -1);
             final var sb = new StringBuilder();
             for (final String line : lines) {
                 var trimmed = line.trim();
-                if (trimmed.startsWith("*")) {
+                if (markdown && trimmed.startsWith("///")) {
+                    trimmed = trimmed.substring(3).trim();
+                } else if (trimmed.startsWith("*")) {
                     trimmed = trimmed.substring(1).trim();
                 }
                 if (trimmed.startsWith("@")) {
@@ -889,7 +936,19 @@ public final class JavaSourceProcessor {
             final var isField = node instanceof FieldDeclaration || node instanceof EnumConstantDeclaration;
 
             final var existing = node.getJavadoc();
+            final var existingStartsWithMarkdown = existing != null && this.source
+                    .substring(existing.getStartPosition(), existing.getStartPosition() + existing.getLength())
+                    .stripLeading().startsWith("///");
+            final var markdown = this.supportsMarkdownComments()
+                    ? existingStartsWithMarkdown ? MarkdownJavadoc.find(this.source, existing.getStartPosition())
+                            : existing == null ? MarkdownJavadoc.find(this.source, node.getStartPosition()) : null
+                    : null;
             final var mode = this.config.getMode();
+
+            if (markdown != null) {
+                this.processMarkdownJavadoc(node, markdown, desc, tagLines, isField, mode);
+                return;
+            }
 
             if (existing != null) {
                 switch (mode) {
@@ -902,35 +961,85 @@ public final class JavaSourceProcessor {
                             final var off = existing.getStartPosition();
                             final var len = existing.getLength();
                             final var indent = this.formatting.indent(node);
-                            final var text = this.buildJavadocText(desc, tagLines, indent, isField);
-                            final var lineStart = this.lineStartOffset(off);
-                            if (this.source.substring(lineStart, off).isBlank()) {
-                                this.edits.add(new JavadocEdit(lineStart, off - lineStart + len, text));
-                            } else {
-                                this.edits.add(new JavadocEdit(off, len, text.substring(indent.length())));
-                            }
+                            final var targetMarkdown = this.config.isSwitchDocStyle() && this.config.isUseMarkdown();
+                            final var text = this.buildJavadocText(desc, tagLines, indent, isField, targetMarkdown);
+                            this.replaceExistingComment(off, len, text, indent);
                         }
                         return;
                     }
                     case COMPLETE -> {
-                        this.completeJavadoc(node, existing, desc, tagLines, isField);
+                        if (this.config.isSwitchDocStyle() && this.config.isUseMarkdown()) {
+                            final var off = existing.getStartPosition();
+                            final var len = existing.getLength();
+                            final var indent = this.formatting.indent(node);
+                            final var raw = this.source.substring(off, off + len);
+                            final var markdownText = MarkdownJavadoc.fromJavadoc(raw, indent, this.lineSeparator);
+                            final var completed = MarkdownJavadoc.complete(markdownText, indent, desc, tagLines,
+                                    this.lineSeparator);
+                            this.replaceExistingComment(off, len, completed, indent);
+                        } else {
+                            this.completeJavadoc(node, existing, desc, tagLines, isField);
+                        }
                         return;
                     }
                     default -> {
                         return;
                     }
                 }
+
             }
 
             // No existing Javadoc → insert new one
             final var indent = this.formatting.indent(node);
-            final var javadocText = this.buildJavadocText(desc, tagLines, indent, isField);
+            final var javadocText = this.buildJavadocText(desc, tagLines, indent, isField, this.config.isUseMarkdown());
             final var insertOffset = this.lineStartOffset(node.getStartPosition());
             if (this.source.substring(insertOffset, node.getStartPosition()).isBlank()) {
                 this.edits.add(new JavadocEdit(insertOffset, 0, javadocText + this.lineSeparator));
             } else {
                 this.edits.add(new JavadocEdit(node.getStartPosition(), 0,
                         this.lineSeparator + javadocText + this.lineSeparator + indent));
+            }
+        }
+
+        private boolean supportsMarkdownComments() {
+            return this.config.getJavaLanguageLevel() >= 23 || this.config.isSwitchDocStyle();
+        }
+
+        private void processMarkdownJavadoc(final BodyDeclaration node, final MarkdownJavadoc markdown,
+                final String description, final List<String> tagLines, final boolean isField, final JautodocMode mode) {
+            if (mode == JautodocMode.KEEP) {
+                return;
+            }
+            if (mode == JautodocMode.REPLACE) {
+                if (!this.config.isGetterSetterFromField() || this.config.isGetterSetterFromFieldReplace()
+                        || !this.isGetterOrSetter(node)) {
+                    final var targetMarkdown = !this.config.isSwitchDocStyle() || this.config.isUseMarkdown();
+                    final var text = this.buildJavadocText(description, tagLines, markdown.indentation(), isField,
+                            targetMarkdown);
+                    this.edits.add(new JavadocEdit(markdown.startOffset(),
+                            markdown.endOffset() - markdown.startOffset(), text));
+                }
+                return;
+            }
+
+            final var completed = markdown.complete(description, tagLines, this.lineSeparator);
+            if (this.config.isSwitchDocStyle() && !this.config.isUseMarkdown()) {
+                final var text = MarkdownJavadoc.toJavadoc(completed, markdown.indentation(), this.lineSeparator);
+                this.edits.add(
+                        new JavadocEdit(markdown.startOffset(), markdown.endOffset() - markdown.startOffset(), text));
+            } else if (!completed.equals(markdown.text())) {
+                this.edits.add(new JavadocEdit(markdown.startOffset(), markdown.endOffset() - markdown.startOffset(),
+                        completed));
+            }
+        }
+
+        private void replaceExistingComment(final int offset, final int length, final String text,
+                final String indentation) {
+            final var lineStart = this.lineStartOffset(offset);
+            if (this.source.substring(lineStart, offset).isBlank()) {
+                this.edits.add(new JavadocEdit(lineStart, offset - lineStart + length, text));
+            } else {
+                this.edits.add(new JavadocEdit(offset, length, text.substring(indentation.length())));
             }
         }
 
@@ -1054,7 +1163,7 @@ public final class JavaSourceProcessor {
             if (!hasDescription && !description.isEmpty()) {
                 if (!hasBlockTags) {
                     final var indent = this.formatting.indent(node);
-                    final var text = this.buildJavadocText(description, missing, indent, isField);
+                    final var text = this.buildJavadocText(description, missing, indent, isField, false);
                     final var off = existing.getStartPosition();
                     final var lineStart = this.lineStartOffset(off);
                     final var leading = this.source.substring(lineStart, off);
@@ -1221,8 +1330,28 @@ public final class JavaSourceProcessor {
          * @return the string
          */
         private String buildJavadocText(final String description, final List<String> tagLines, final String indent,
-                final boolean isField) {
+                final boolean isField, final boolean markdown) {
             final var hasDesc = !description.isEmpty();
+            if (markdown) {
+                if (isField && this.config.isSingleLineComment() && tagLines.isEmpty() && hasDesc) {
+                    return indent + "/// " + description;
+                }
+                final var marker = indent + "///";
+                final var sb = new StringBuilder();
+                if (hasDesc) {
+                    sb.append(marker).append(' ').append(description).append(this.lineSeparator);
+                }
+                if (!tagLines.isEmpty()) {
+                    if (hasDesc) {
+                        sb.append(marker).append(this.lineSeparator);
+                    }
+                    for (final String tag : tagLines) {
+                        sb.append(marker).append(' ').append(tag).append(this.lineSeparator);
+                    }
+                }
+                sb.append(marker);
+                return sb.toString();
+            }
             // Single-line format is only used for fields (not types, methods, constructors)
             if (isField && this.config.isSingleLineComment() && tagLines.isEmpty() && hasDesc) {
                 return indent + "/** " + description + " */";

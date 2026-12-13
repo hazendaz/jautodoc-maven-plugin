@@ -15,9 +15,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.stream.Collectors;
 
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -38,6 +40,10 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}", readonly = true)
     private MavenProject project;
 
+    /** The Maven session, used for compiler properties supplied on the command line. */
+    @Parameter(defaultValue = "${session}", readonly = true)
+    private MavenSession session;
+
     /** Skip run of plugin. */
     @Parameter(defaultValue = "false", alias = "skip", property = "skip")
     private boolean skip;
@@ -56,6 +62,14 @@ public class JautodocMojo extends AbstractMojo {
      */
     @Parameter(defaultValue = "complete", property = "mode")
     private String mode;
+
+    /** Generate new documentation comments using Java Markdown Javadoc syntax. */
+    @Parameter(defaultValue = "false", property = "useMarkdown")
+    private boolean useMarkdown;
+
+    /** Convert existing documentation comments to the configured format. */
+    @Parameter(defaultValue = "false", property = "switchDocStyle")
+    private boolean switchDocStyle;
 
     /** Comment public members. */
     @Parameter(defaultValue = "true", property = "commentPublic")
@@ -223,6 +237,14 @@ public class JautodocMojo extends AbstractMojo {
      */
     private JautodocConfiguration loadConfiguration() {
         final var configuration = new JautodocConfiguration();
+        final var javaLanguageLevel = this.projectCompilerLevel();
+        configuration.setJavaLanguageLevel(javaLanguageLevel);
+        configuration.setUseMarkdown(this.useMarkdown);
+        configuration.setSwitchDocStyle(this.switchDocStyle);
+        if (this.useMarkdown && javaLanguageLevel < 23) {
+            throw new IllegalArgumentException("useMarkdown requires the project compiler source/release level "
+                    + "to be Java 23 or newer; detected Java " + javaLanguageLevel);
+        }
         configuration.setAddHeader(this.addHeader);
         configuration.setAddTodoForAutodoc(this.addTodoForAutodoc);
         configuration.setCommentFields(this.commentFields);
@@ -249,6 +271,22 @@ public class JautodocMojo extends AbstractMojo {
         configuration.setIndentationSize(this.indentationSize);
         configuration.setMode(JautodocMode.fromString(this.mode));
         return configuration;
+    }
+
+    /**
+     * Determines the project's configured Java language level without consulting the JVM running Maven.
+     *
+     * @return the configured Java language level
+     */
+    private int projectCompilerLevel() {
+        final var properties = new Properties();
+        if (this.project != null && this.project.getProperties() != null) {
+            properties.putAll(this.project.getProperties());
+        }
+        if (this.session != null && this.session.getUserProperties() != null) {
+            properties.putAll(this.session.getUserProperties());
+        }
+        return JavaCompilerLevel.determine(properties);
     }
 
     /**

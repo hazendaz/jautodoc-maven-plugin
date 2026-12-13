@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -22,6 +23,7 @@ import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DefaultArtifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.artifact.handler.DefaultArtifactHandler;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Build;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.apache.maven.plugin.AbstractMojo;
@@ -32,6 +34,8 @@ import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
@@ -201,6 +205,351 @@ class JautodocMojoTest {
         Assertions.assertTrue(first.contains("public Example()"));
         mojo.execute();
         Assertions.assertEquals(first, Files.readString(file));
+    }
+
+    /**
+     * The Maven runtime version does not enable Markdown for a project configured for Java 17.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void rejectsMarkdownForJava17ProjectEvenOnANewerBuildJdk(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = "class Example {}\n";
+        Files.writeString(file, source);
+        final var project = Mockito.mock(MavenProject.class);
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "17");
+        properties.setProperty("maven.compiler.source", "25");
+        properties.setProperty("maven.compiler.target", "25");
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+
+        Assertions.assertTrue(error.getMessage().contains("detected Java 17"), error.getMessage());
+        Assertions.assertEquals(source, Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void requiresTestCompilerLevelToSupportMarkdownToo(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = "class Example {}\n";
+        Files.writeString(file, source);
+        final var project = Mockito.mock(MavenProject.class);
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+        properties.setProperty("maven.compiler.testRelease", "17");
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+
+        Assertions.assertTrue(error.getMessage().contains("detected Java 17"), error.getMessage());
+        Assertions.assertEquals(source, Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void assumesJava8WhenNoProjectCompilerConfigurationIsAvailable(final JautodocMojo mojo) throws Exception {
+        JautodocMojoTest.setField(mojo, "project", null);
+        JautodocMojoTest.setField(mojo, "session", null);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        final var noProjectError = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+        Assertions.assertTrue(noProjectError.getMessage().contains("detected Java 8"), noProjectError.getMessage());
+
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(null);
+        Mockito.when(project.getBuild()).thenReturn(null);
+        JautodocMojoTest.setField(mojo, "project", project);
+        final var emptyProjectError = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+
+        Assertions.assertTrue(emptyProjectError.getMessage().contains("detected Java 8"),
+                emptyProjectError.getMessage());
+    }
+
+    /**
+     * The Maven compiler release property enables Markdown generation at Java 23 and newer.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void honorsTheMavenCompilerReleaseProperty(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example {}\n");
+        final var project = Mockito.mock(MavenProject.class);
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
+    }
+
+    /**
+     * Compiler user properties override the project's configured compiler level.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void honorsTheCompilerReleaseUserProperty(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example {}\n");
+        final var projectProperties = new Properties();
+        projectProperties.setProperty("maven.compiler.release", "17");
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(projectProperties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        final var userProperties = new Properties();
+        userProperties.setProperty("maven.compiler.release", "23");
+        final var session = Mockito.mock(MavenSession.class);
+        Mockito.when(session.getUserProperties()).thenReturn(userProperties);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "session", session);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void honorsMavenCompilerSourceAndTargetProperties(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example {}\n");
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.source", "23");
+        properties.setProperty("maven.compiler.target", "23");
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void rejectsMarkdownWhenEitherCompilerPropertyIsMissing(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = "class Example {}\n";
+        Files.writeString(file, source);
+        final var properties = new Properties();
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "session", null);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        for (final var property : new String[] { "maven.compiler.source", "maven.compiler.target",
+                "maven.compiler.testSource", "maven.compiler.testTarget" }) {
+            for (final var value : new String[] { "17", "23" }) {
+                properties.clear();
+                if (property.startsWith("maven.compiler.test")) {
+                    properties.setProperty("maven.compiler.release", "23");
+                }
+                properties.setProperty(property, value);
+
+                final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+                Assertions.assertTrue(error.getMessage().contains("detected Java 8"), error.getMessage());
+                Assertions.assertEquals(source, Files.readString(file));
+            }
+        }
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void resolvesMavenCompilerReleasePropertyExpressions(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        Files.writeString(file, "class Example {}\n");
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "${java.version}");
+        properties.setProperty("java.version", "23");
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        mojo.execute();
+
+        Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
+    void reportsUnresolvableCompilerLevels(final JautodocMojo mojo) throws Exception {
+        final var project = Mockito.mock(MavenProject.class);
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "latest");
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        Mockito.when(project.getBuild()).thenReturn(new Build());
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+
+        Assertions.assertTrue(error.getMessage().contains("Unable to determine Java language level"),
+                error.getMessage());
+    }
+
+    @Test
+    void compilerLevelUsesReleaseBeforeSourceAndTarget() {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+        properties.setProperty("maven.compiler.source", "17");
+        properties.setProperty("maven.compiler.target", "17");
+
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "23,23,23", "23,17,17", "17,23,17" })
+    void compilerLevelUsesTheLowerSourceOrTarget(final String source, final String target, final int expected) {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.source", source);
+        properties.setProperty("maven.compiler.target", target);
+
+        Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "maven.compiler.source,23", "maven.compiler.target,23", "maven.compiler.source,17",
+            "maven.compiler.target,17", "maven.compiler.testSource,23", "maven.compiler.testTarget,23",
+            "maven.compiler.testSource,17", "maven.compiler.testTarget,17" })
+    void compilerLevelDefaultsMissingSourceOrTargetToJava8(final String property, final String value) {
+        final var properties = new Properties();
+        if (property.startsWith("maven.compiler.test")) {
+            properties.setProperty("maven.compiler.release", "23");
+        }
+        properties.setProperty(property, value);
+
+        Assertions.assertEquals(8, JavaCompilerLevel.determine(properties));
+    }
+
+    @Test
+    void testCompilerLevelInheritsMainWhenNoTestOverrideIsConfigured() {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.remove("maven.compiler.release");
+        properties.setProperty("maven.compiler.source", "23");
+        properties.setProperty("maven.compiler.target", "23");
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.setProperty("maven.compiler.target", "17");
+        Assertions.assertEquals(17, JavaCompilerLevel.determine(properties));
+    }
+
+    @Test
+    void testCompilerLevelUsesItsReleaseOverrideAndChecksBothCompilationLevels() {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+        properties.setProperty("maven.compiler.testRelease", "17");
+        Assertions.assertEquals(17, JavaCompilerLevel.determine(properties));
+
+        properties.setProperty("maven.compiler.release", "17");
+        properties.setProperty("maven.compiler.testRelease", "23");
+        Assertions.assertEquals(17, JavaCompilerLevel.determine(properties));
+
+        properties.setProperty("maven.compiler.release", "23");
+        properties.setProperty("maven.compiler.testRelease", "23");
+        properties.setProperty("maven.compiler.testSource", "17");
+        properties.setProperty("maven.compiler.testTarget", "17");
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.remove("maven.compiler.release");
+        properties.setProperty("maven.compiler.source", "23");
+        properties.setProperty("maven.compiler.target", "23");
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "23,23,23", "23,17,17", "17,23,17" })
+    void testCompilerLevelUsesTheLowerTestSourceOrTarget(final String source, final String target, final int expected) {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "23");
+        properties.setProperty("maven.compiler.testSource", source);
+        properties.setProperty("maven.compiler.testTarget", target);
+
+        Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1.8,8", "17,17", "23,23", "23-ea,23" })
+    void parsesSupportedJavaVersionFormats(final String value, final int expected) {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", value);
+
+        Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
+    }
+
+    @Test
+    void defaultsToJava8AndRejectsMalformedOrUnresolvedCompilerProperties() {
+        Assertions.assertEquals(8, JavaCompilerLevel.determine(new Properties()));
+
+        final var unresolved = new Properties();
+        unresolved.setProperty("maven.compiler.release", "${missing.version}");
+        final var unresolvedError = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> JavaCompilerLevel.determine(unresolved));
+        Assertions.assertTrue(unresolvedError.getMessage().contains("${missing.version}"),
+                unresolvedError.getMessage());
+
+        final var malformed = new Properties();
+        malformed.setProperty("maven.compiler.release", "23preview");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> JavaCompilerLevel.determine(malformed));
+    }
+
+    @Test
+    void resolvesProjectPropertiesAndCommandLineOverrides() {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "${java.version}");
+        properties.setProperty("java.version", "17");
+        properties.setProperty("other.version", "23-ea");
+        final var userProperties = new Properties();
+        userProperties.setProperty("java.version", "${other.version}");
+        properties.putAll(userProperties);
+
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
     }
 
     /**

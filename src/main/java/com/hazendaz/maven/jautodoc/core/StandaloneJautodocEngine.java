@@ -199,9 +199,11 @@ public final class StandaloneJautodocEngine {
      * @return the string
      */
     private String format(final String source) {
+        final var javaVersion = Integer
+                .toString(JavaSourceProcessor.parserLanguageLevel(this.config.getJavaLanguageLevel()));
         final Map<String, String> options = new HashMap<>(
-                Map.of("org.eclipse.jdt.core.compiler.source", "21", "org.eclipse.jdt.core.compiler.compliance", "21",
-                        "org.eclipse.jdt.core.compiler.codegen.targetPlatform", "21"));
+                Map.of("org.eclipse.jdt.core.compiler.source", javaVersion, "org.eclipse.jdt.core.compiler.compliance",
+                        javaVersion, "org.eclipse.jdt.core.compiler.codegen.targetPlatform", javaVersion));
         new SourceFormatting(this.config).configure(options);
         final var formatter = ToolFactory.createCodeFormatter(options);
         final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT, source, 0, source.length(), 0,
