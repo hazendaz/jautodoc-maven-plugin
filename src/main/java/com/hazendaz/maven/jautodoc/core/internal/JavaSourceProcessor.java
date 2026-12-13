@@ -55,6 +55,8 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ITrackedNodePosition;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Parses a Java source string with the Eclipse JDT AST (no workspace required), then inserts or replaces Javadoc
@@ -71,7 +73,7 @@ import org.eclipse.jface.text.Document;
 public final class JavaSourceProcessor {
 
     /** The logger. */
-    private static final System.Logger LOGGER = System.getLogger(JavaSourceProcessor.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(JavaSourceProcessor.class);
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -89,7 +91,7 @@ public final class JavaSourceProcessor {
      *            the config
      */
     public JavaSourceProcessor(final JautodocConfiguration config) {
-        this(config, List.of(), message -> JavaSourceProcessor.LOGGER.log(System.Logger.Level.WARNING, message));
+        this(config, List.of(), JavaSourceProcessor.logger::warn);
     }
 
     /**

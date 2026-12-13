@@ -29,12 +29,17 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.DirectoryScanner;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The Class JautodocMojo.
  */
 @Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresProject = false, requiresDependencyResolution = ResolutionScope.COMPILE)
 public class JautodocMojo extends AbstractMojo {
+
+    /** The logger. */
+    private Logger logger = LoggerFactory.getLogger(JautodocMojo.class);
 
     /** The project whose compile classpath is used for source analysis. */
     @Parameter(defaultValue = "${project}", readonly = true)
@@ -187,7 +192,7 @@ public class JautodocMojo extends AbstractMojo {
     public void execute() throws MojoExecutionException, MojoFailureException {
         // Check if plugin run should be skipped
         if (this.skip) {
-            this.getLog().info("Jautodoc is skipped");
+            this.logger.info("Jautodoc is skipped");
             return;
         }
 
@@ -205,7 +210,6 @@ public class JautodocMojo extends AbstractMojo {
             files.addAll(this.addCollectionFiles(this.basedir));
         }
 
-        final var log = this.getLog();
         try {
             final List<String> classpath = new ArrayList<>();
             if (this.generateImplicitConstructors && this.project != null) {
@@ -216,12 +220,13 @@ public class JautodocMojo extends AbstractMojo {
                 }
             }
             final var engine = new StandaloneJautodocEngine(configuration,
-                    (file, error) -> log.warn("Unable to process " + file, error), classpath, log::warn);
+                    (file, error) -> this.logger.warn("Unable to process {}", file, error), classpath,
+                    this.logger::warn);
             final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
-            log.info("Formatting: " + rc.getProcessedCount() + (rc.getProcessedCount() == 1 ? " file" : " files")
-                    + " processed, " + rc.getModifiedCount() + " modified, " + rc.getFailCount() + " failed, "
-                    + rc.getReadOnlyCount() + " read-only skipped (" + elapsed + "s)");
+            this.logger.info("Formatting: {} {} processed, {} modified, {} failed, {} read-only skipped ({}s)",
+                    rc.getProcessedCount(), rc.getProcessedCount() == 1 ? "file" : "files", rc.getModifiedCount(),
+                    rc.getFailCount(), rc.getReadOnlyCount(), elapsed);
         } catch (final DependencyResolutionRequiredException e) {
             throw new MojoExecutionException("Unable to resolve the project compile classpath for source analysis", e);
         } catch (final RuntimeException e) {

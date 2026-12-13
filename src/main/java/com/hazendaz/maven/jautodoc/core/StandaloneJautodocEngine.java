@@ -25,6 +25,8 @@ import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Standalone Jautodoc engine: processes Java source files entirely from the file system using Eclipse JDT AST / text
@@ -42,7 +44,7 @@ import org.eclipse.jface.text.Document;
 public final class StandaloneJautodocEngine {
 
     /** The logger. */
-    private static final System.Logger LOGGER = System.getLogger(StandaloneJautodocEngine.class.getName());
+    private static final Logger logger = LoggerFactory.getLogger(StandaloneJautodocEngine.class);
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -63,8 +65,7 @@ public final class StandaloneJautodocEngine {
      *            the config
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config) {
-        this(config, (file, error) -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING,
-                "Unable to process " + file, error));
+        this(config, (file, error) -> StandaloneJautodocEngine.logger.warn("Unable to process {}", file, error));
     }
 
     /**
@@ -77,8 +78,7 @@ public final class StandaloneJautodocEngine {
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler) {
-        this(config, failureHandler, List.of(),
-                message -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING, message));
+        this(config, failureHandler, List.of(), StandaloneJautodocEngine.logger::warn);
     }
 
     /**

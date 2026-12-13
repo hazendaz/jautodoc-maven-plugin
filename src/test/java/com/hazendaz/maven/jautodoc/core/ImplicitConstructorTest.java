@@ -669,7 +669,37 @@ class ImplicitConstructorTest {
             Assertions.assertEquals(2,
                     warnings.lines().filter(line -> line.contains("Skipping constructor for")).count(), warnings);
             Assertions.assertFalse(otherOutput.contains("Skipping constructor for"), otherOutput);
+            if (!"customHandler".equals(mode)) {
+                final var loggerName = "processor".equals(mode) ? "core.internal.JavaSourceProcessor"
+                        : "core.StandaloneJautodocEngine";
+                Assertions.assertTrue(warnings.contains("WARN com.hazendaz.maven.jautodoc." + loggerName), warnings);
+            }
         }
+    }
+
+    /**
+     * Default file failure logging retains the exception and uses the SLF4J provider.
+     *
+     * @throws Exception
+     *             if the probe cannot be run
+     */
+    @Test
+    void defaultStandaloneFailureHandlerLogsException() throws Exception {
+        final var missing = this.tempDir.resolve("missing.java");
+        final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final var process = new ProcessBuilder(java, "-cp", System.getProperty("surefire.test.class.path"),
+                WarningLoggingProbe.class.getName(), "failure", missing.toString()).start();
+        if (!process.waitFor(30, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            Assertions.fail("Failure logging probe timed out");
+        }
+        final var errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        Assertions.assertEquals(0, process.exitValue(), errors);
+        Assertions.assertTrue(errors.contains(
+                "WARN com.hazendaz.maven.jautodoc.core.StandaloneJautodocEngine - " + "Unable to process " + missing),
+                errors);
+        Assertions.assertTrue(errors.contains("java.nio.file.NoSuchFileException: " + missing), errors);
+        Assertions.assertTrue(errors.contains("StandaloneJautodocEngine.process("), errors);
     }
 
     /**

@@ -8,6 +8,7 @@ package com.hazendaz.maven.jautodoc.core;
 
 import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
 
+import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -41,6 +42,7 @@ public final class WarningLoggingProbe {
                 throw new IllegalStateException(error);
             }).processSource(source);
             case "processor" -> new JavaSourceProcessor(config).process(source);
+            case "failure" -> new StandaloneJautodocEngine(config).process(List.of(Path.of(args[1])));
             case "customHandler" -> new StandaloneJautodocEngine(config, (file, error) -> {
                 throw new IllegalStateException(error);
             }, List.of(), System.out::println).processSource(source);
