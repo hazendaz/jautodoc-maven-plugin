@@ -464,6 +464,118 @@ class JavadocCompletionTest {
     }
 
     @Test
+    void ordersDisorderedTraditionalTagsAndPreservesAllExistingText() {
+        final var source = """
+                /**
+                 * Example type description.
+                 * @customType custom type text
+                 * @deprecated Use the replacement.
+                 * @since 1.0
+                 * @param <R> existing result type
+                 * @param <T> existing source type
+                 */
+                public class Example<T, R> {
+                    /**
+                     * Converts a value.
+                     * @customTag preserve this custom tag
+                     * @deprecated Use convertSafely instead.
+                     * @since 2.0
+                     * @see String
+                     * @exception IllegalStateException existing failure
+                     *   and its continuation.
+                     * @throws IllegalArgumentException existing argument failure
+                     * @return manually documented result
+                     * @param output manually documented output
+                     * @param input manually documented input
+                     * @param <R> manually documented result type
+                     * @param <T> manually documented source type
+                     */
+                    public <T, R> R convert(T input, R output)
+                            throws IllegalArgumentException, IllegalStateException { return output; }
+                }
+                """;
+        final var expected = """
+                /**
+                 * Example type description.
+                 * @param <T> existing source type
+                 * @param <R> existing result type
+                 * @since 1.0
+                 * @deprecated Use the replacement.
+                 * @customType custom type text
+                 */
+                public class Example<T, R> {
+                    /**
+                     * Converts a value.
+                     * @param <T> manually documented source type
+                     * @param <R> manually documented result type
+                     * @param input manually documented input
+                     * @param output manually documented output
+                     * @return manually documented result
+                     * @throws IllegalArgumentException existing argument failure
+                     * @exception IllegalStateException existing failure
+                     *   and its continuation.
+                     * @see String
+                     * @since 2.0
+                     * @deprecated Use convertSafely instead.
+                     * @customTag preserve this custom tag
+                     */
+                    public <T, R> R convert(T input, R output)
+                            throws IllegalArgumentException, IllegalStateException { return output; }
+                }
+                """;
+        assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void insertsPrivateMemberCommentsImmediatelyAboveTheirDeclarations() {
+        final var source = """
+                public class Example {
+                    /** Existing public field documentation. */
+                    public int visibleField;
+                    private int hiddenField;
+                    /** Existing public method documentation. */
+                    public void visible() {}
+                    private void hidden() {}
+                    public Example() {}
+                    private Example(int value) {}
+                }
+                """;
+        for (final var markdown : new boolean[] { false, true }) {
+            final var config = new JautodocConfiguration();
+            config.setVisibilityPrivate(true);
+            config.setUseMarkdown(markdown);
+            if (markdown) {
+                config.setJavaLanguageLevel(23);
+            }
+            final var engine = new StandaloneJautodocEngine(config);
+            final var output = engine.processSource(source);
+            Assertions.assertTrue(output.contains("public int visibleField;"), output);
+            Assertions.assertTrue(output.contains("/** Existing public field documentation. */"), output);
+            Assertions.assertTrue(output.contains(markdown ? "    /// The hidden field.\n    private int hiddenField;"
+                    : "    /** The hidden field. */\n    private int hiddenField;"), output);
+            Assertions.assertTrue(output.contains(markdown ? "    /// Hidden.\n    ///\n    private void hidden() {}"
+                    : "    /**\n     * Hidden.\n     */\n    private void hidden() {}"), output);
+            Assertions.assertTrue(output.contains(markdown
+                    ? "    /// Instantiates a new example.\n    ///\n    /// @param value the value\n"
+                            + "    ///\n    private Example(int value) {}"
+                    : "    /**\n     * Instantiates a new example.\n     *\n     * @param value the value\n"
+                            + "     */\n    private Example(int value) {}"),
+                    output);
+            Assertions.assertTrue(
+                    output.contains(
+                            "    /** Existing public method documentation. */\n" + "    public void visible() {}"),
+                    output);
+            Assertions.assertEquals(output, engine.processSource(output));
+        }
+
+        final var noExplicitConstructor = new JautodocConfiguration();
+        noExplicitConstructor.setVisibilityPrivate(true);
+        final var implicitOutput = new StandaloneJautodocEngine(noExplicitConstructor)
+                .processSource("public class Empty {}\n");
+        Assertions.assertFalse(implicitOutput.contains("Empty()"), implicitOutput);
+    }
+
+    @Test
     void ordersExistingAndGeneratedTagsByDeclarationWithoutChangingTheirText() {
         final var source = """
                 /**
