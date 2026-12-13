@@ -567,12 +567,40 @@ class JavadocCompletionTest {
                     output);
             Assertions.assertEquals(output, engine.processSource(output));
         }
+    }
 
-        final var noExplicitConstructor = new JautodocConfiguration();
-        noExplicitConstructor.setVisibilityPrivate(true);
-        final var implicitOutput = new StandaloneJautodocEngine(noExplicitConstructor)
-                .processSource("public class Empty {}\n");
-        Assertions.assertFalse(implicitOutput.contains("Empty()"), implicitOutput);
+    @Test
+    void documentsGeneratedPrivateImplicitConstructorsWithoutAttachingTheirJavadocToTheType() {
+        final var source = """
+                /** Outer type description. */
+                public class Outer {
+                    /** Nested type description. */
+                    private static class Empty {
+                    }
+                }
+                """;
+        final var expected = """
+                /** Outer type description. */
+                public class Outer {
+                    /** Nested type description. */
+                    private static class Empty {
+
+                        /**
+                         * Instantiates a new empty.
+                         */
+                        private Empty() {
+                        }
+                    }
+                }
+                """;
+        final var config = new JautodocConfiguration();
+        config.setVisibilityPrivate(true);
+        config.setVisibilityPublic(false);
+        config.setGenerateImplicitConstructors(true);
+        final var engine = new StandaloneJautodocEngine(config);
+
+        Assertions.assertEquals(expected, engine.processSource(source));
+        Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
     @Test
