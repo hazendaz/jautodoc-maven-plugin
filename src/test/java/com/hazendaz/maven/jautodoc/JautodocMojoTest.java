@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Properties;
@@ -108,6 +109,26 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 1 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
         Assertions.assertTrue(messages.getAllValues().get(1).toString()
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void reportsDisappearingSourceInSummary(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Disappearing.java");
+        Files.writeString(file, "public class Disappearing {}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+        try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
+            files.when(() -> Files.readString(file, StandardCharsets.UTF_8))
+                    .thenThrow(new NoSuchFileException(file.toString()));
+            mojo.execute();
+        }
+        final var message = ArgumentCaptor.forClass(CharSequence.class);
+        Mockito.verify(log).info(message.capture());
+        Assertions.assertTrue(message.getValue().toString()
+                .matches("Formatting: 1 file processed, 0 modified, 1 failed, 0 read-only skipped \\(\\d+s\\)"));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.any(CharSequence.class), Mockito.any(Throwable.class));
     }
 
     @Test

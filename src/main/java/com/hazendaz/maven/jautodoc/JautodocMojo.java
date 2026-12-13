@@ -215,8 +215,7 @@ public class JautodocMojo extends AbstractMojo {
                     classpath.remove(outputDirectory);
                 }
             }
-            final var engine = new StandaloneJautodocEngine(configuration,
-                    (file, error) -> log.warn("Unable to process " + file, error), classpath, log::warn);
+            final var engine = new StandaloneJautodocEngine(configuration, classpath, log::warn);
             final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             log.info("Formatting: " + rc.getProcessedCount() + (rc.getProcessedCount() == 1 ? " file" : " files")
