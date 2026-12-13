@@ -1087,8 +1087,15 @@ public final class JavaSourceProcessor {
                 if (firstTag >= 0) {
                     final var indent = this.existingIndent(node, existing);
                     final var tagLineStart = this.lineStartOffset(firstTag);
-                    this.edits.add(new JavadocEdit(tagLineStart, 0,
-                            indent + " * " + description + this.lineSeparator + indent + " *" + this.lineSeparator));
+                    final var openingLineStart = this.lineStartOffset(existing.getStartPosition());
+                    if (tagLineStart == openingLineStart) {
+                        final var insert = this.lineSeparator + indent + " * " + description + this.lineSeparator
+                                + indent + " *" + this.lineSeparator + indent + " *";
+                        this.edits.add(new JavadocEdit(existing.getStartPosition() + 3, 0, insert));
+                    } else {
+                        this.edits.add(new JavadocEdit(tagLineStart, 0, indent + " * " + description
+                                + this.lineSeparator + indent + " *" + this.lineSeparator));
+                    }
                 }
             }
             if (missing.isEmpty()) {

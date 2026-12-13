@@ -6,10 +6,83 @@
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import java.util.Arrays;
+
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class JavadocCompletionTest {
+
+    @Test
+    void insertsMissingDescriptionsInsideSameLineAndMultilineJavadocs() {
+        final var source = """
+                class Example {
+                    /**
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int multiline(int value) { return value; }
+                    /** @param value caller value
+                     * @return computed result
+                     */
+                    int sameLine(int value) { return value; }
+                    /** @param value caller value
+                     * @return computed result
+                     * @throws IllegalStateException existing failure
+                     */
+                    int sameLineMultiple(int value) throws IllegalStateException { return value; }
+                    /**
+                     * Existing summary.
+                     * @param value existing value
+                     */
+                    void documented(int value) {}
+                }
+                """;
+        final var expected = """
+                /**
+                 * The Class Example.
+                 */
+                class Example {
+                    /**
+                     * Multiline.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int multiline(int value) { return value; }
+                    /**
+                     * Same line.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     */
+                    int sameLine(int value) { return value; }
+                    /**
+                     * Same line multiple.
+                     *
+                     * @param value caller value
+                     * @return computed result
+                     * @throws IllegalStateException existing failure
+                     */
+                    int sameLineMultiple(int value) throws IllegalStateException { return value; }
+                    /**
+                     * Existing summary.
+                     * @param value existing value
+                     */
+                    void documented(int value) {}
+                }
+                """;
+        final var output = new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(source);
+        Assertions.assertEquals(expected, output);
+        JavadocCompletionTest.assertValidJava(output);
+        Assertions.assertEquals(output,
+                new StandaloneJautodocEngine(new JautodocConfiguration()).processSource(output));
+    }
 
     @Test
     void completesDescriptionsWithoutChangingExistingTags() {
@@ -357,5 +430,20 @@ class JavadocCompletionTest {
         final var engine = new StandaloneJautodocEngine(config);
         Assertions.assertEquals(expected, engine.processSource(input));
         Assertions.assertEquals(expected, engine.processSource(expected));
+    }
+
+    private static void assertValidJava(final String source) {
+        final var parser = ASTParser.newParser(AST.JLS21);
+        parser.setSource(source.toCharArray());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        final var options = JavaCore.getOptions();
+        options.put(JavaCore.COMPILER_SOURCE, "21");
+        options.put(JavaCore.COMPILER_COMPLIANCE, "21");
+        options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, "21");
+        parser.setCompilerOptions(options);
+        final var unit = (CompilationUnit) parser.createAST(null);
+        final var errors = Arrays.stream(unit.getProblems()).filter(IProblem::isError).map(IProblem::getMessage)
+                .toList();
+        Assertions.assertTrue(errors.isEmpty(), errors.toString());
     }
 }
