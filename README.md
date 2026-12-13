@@ -186,13 +186,16 @@ traditional Javadoc. The comment `mode` still applies: `keep` leaves existing co
 `replace` can perform the requested conversion.
 
 Markdown comments require the **project's configured Java source/release level to be 23 or newer**. The plugin checks
-`maven.compiler.release` or the Maven Compiler Plugin's `<release>` first; without a release it checks the configured
-`source` and `target` values, including `maven.compiler.*` properties and compiler-plugin configuration. If no
-compiler level is configured, Java 8 is assumed. The JVM running Maven does not determine the project's language level:
-a build running on JDK 25 still rejects Markdown when the project targets Java 17. A request to generate Markdown for
-an older project fails with a configuration error rather than writing unsupported source syntax. Since the scanner
-processes both main and test Java files, the lower effective level from `compile` and `testCompile` is used when those
-executions have different settings.
+compiler properties: `maven.compiler.release`, otherwise the lower of `maven.compiler.source` and
+`maven.compiler.target`. Test compilation uses `maven.compiler.testRelease` or the lower of
+`maven.compiler.testSource` and `maven.compiler.testTarget`, and inherits the main level when no test-specific property
+is set. Maven command-line user properties override project properties, including references such as
+`<maven.compiler.release>${java.version}</maven.compiler.release>`. Compiler settings written only as plugin XML or
+arbitrary compiler arguments are not inspected; use these standard properties when enabling Markdown. If no compiler
+level is configured, Java 8 is assumed. The JVM running Maven does not determine the project's language level: a build
+running on JDK 25 still rejects Markdown when the project targets Java 17. A request to generate Markdown for an older
+project fails with a configuration error rather than writing unsupported source syntax. Since the scanner processes
+both main and test Java files, the lower of their detected levels is used.
 
 The generated Markdown format retains Javadoc tags such as `@param`, `@return`, and `@throws`. Existing Markdown text,
 including fenced code and inline formatting, is preserved when the plugin completes missing descriptions or tags.
@@ -248,7 +251,7 @@ In all modes, generation remains subject to visibility, type/field/method switch
 
 | XML element | User property | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `<useMarkdown>` | `useMarkdown` | `boolean` | `false` | Generate new comments using Java Markdown Javadoc (`///`). Requires the project compiler source/release level to be Java 23 or newer. Existing comments are not converted unless `<switchDocStyle>true</switchDocStyle>` is set. |
+| `<useMarkdown>` | `useMarkdown` | `boolean` | `false` | Generate new comments using Java Markdown Javadoc (`///`). Requires the detected project compiler level to be Java 23 or newer. The check uses the standard `maven.compiler.*` and `maven.compiler.test*` properties, not plugin XML. Existing comments are not converted unless `<switchDocStyle>true</switchDocStyle>` is set. |
 | `<switchDocStyle>` | `switchDocStyle` | `boolean` | `false` | Convert existing comments between Markdown and traditional Javadoc to match `<useMarkdown>`. With the default `false`, existing comments retain their current format. `keep` mode always leaves existing comments unchanged. |
 
 ### Methods, constructors, and generated descriptions

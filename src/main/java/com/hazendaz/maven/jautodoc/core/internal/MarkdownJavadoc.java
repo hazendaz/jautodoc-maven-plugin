@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 /** Source-range operations for Java Markdown documentation comments. */
 final class MarkdownJavadoc {
 
-    private static final Pattern BLOCK_TAG = Pattern.compile("^@(param|return|throws|exception)\\b(?:\\s+(.*))?$");
+    private static final Pattern BLOCK_TAG = Pattern.compile("^@([A-Za-z][A-Za-z0-9_-]*)(?:\\s+(.*))?$");
 
     private final int startOffset;
     private final int endOffset;
@@ -287,9 +287,6 @@ final class MarkdownJavadoc {
                         if (name != null) {
                             throwsTags.add(name);
                         }
-                    }
-                    default -> {
-                        // All recognized block tags are handled above.
                     }
                 }
                 continue;

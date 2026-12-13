@@ -112,6 +112,71 @@ class MarkdownJavadocTest {
     }
 
     @Test
+    void preservesMarkdownStructuresAndAllBlockTagsWhenCompleting() {
+        final var config = markdownConfiguration();
+        final var source = """
+                class Example {
+                    ///
+                    /// First paragraph.
+                    ///
+                    /// Second paragraph.
+                    /// - Parent item
+                    ///   - Nested item
+                    /// <p>Inline <em>HTML</em>.</p>
+                    /// [Guide](https://example.test) ![Diagram](diagram.png)
+                    /// ```java
+                    /// @since this is fenced code
+                    /// ```
+                    /// @since 1.0
+                    /// @deprecated Use the replacement.
+                    /// @see OtherType
+                    /// @author Existing author
+                    /// @version 2
+                    /// @customTag Keep this unknown tag.
+                    int read(int value) throws IllegalStateException { return value; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        for (final var line : new String[] { "/// First paragraph.", "/// Second paragraph.", "/// - Parent item",
+                "///   - Nested item", "/// <p>Inline <em>HTML</em>.</p>",
+                "/// [Guide](https://example.test) ![Diagram](diagram.png)", "/// @since this is fenced code",
+                "/// @since 1.0", "/// @deprecated Use the replacement.", "/// @see OtherType",
+                "/// @author Existing author", "/// @version 2", "/// @customTag Keep this unknown tag.",
+                "/// @param value the value", "/// @return the int",
+                "/// @throws IllegalStateException the illegal state exception" }) {
+            Assertions.assertTrue(output.contains(line), "Missing preserved/generated line: " + line + "\n" + output);
+        }
+        Assertions.assertEquals(1, output.split("@since 1\\.0", -1).length - 1, output);
+        Assertions.assertEquals(1, output.split("@customTag Keep this unknown tag\\.", -1).length - 1, output);
+    }
+
+    @Test
+    void addsDescriptionBeforeTagsAndCompletesEmptyMarkdownComments() {
+        final var config = markdownConfiguration();
+        final var source = """
+                class Example {
+                    ///
+                    /// @since 1.0
+                    /// @customTag existing
+                    int read(int value) { return value; }
+                    ///
+                    ///
+                    int empty() { return 1; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        Assertions.assertTrue(output.indexOf("/// Reads the value.") < output.indexOf("/// @since 1.0"), output);
+        Assertions.assertTrue(output.contains("/// @customTag existing"), output);
+        Assertions.assertTrue(output.contains("/// Empty."), output);
+        Assertions.assertTrue(output.contains("/// @param value the value"), output);
+        Assertions.assertTrue(output.contains("/// @return the int"), output);
+    }
+
+    @Test
     void completesDescriptionBeforeExistingMarkdownTags() {
         final var config = markdownConfiguration();
         final var source = """
@@ -198,6 +263,42 @@ class MarkdownJavadocTest {
                 """;
 
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
+    }
+
+    @Test
+    void preservesStandardAndUnknownTagsWhenConvertingMarkdownToJavadoc() {
+        final var config = new JautodocConfiguration();
+        config.setJavaLanguageLevel(17);
+        config.setSwitchDocStyle(true);
+        final var source = """
+                class Example {
+                    ///
+                    /// First paragraph.
+                    ///
+                    /// Second paragraph with <em>HTML</em>, [a link](https://example.test), and ![an image](image.png).
+                    /// @since 1.0
+                    /// @deprecated Use a replacement.
+                    /// @see OtherType
+                    /// @author Existing author
+                    /// @version 2
+                    /// @customTag Preserve me.
+                    int read() { return 1; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        Assertions.assertTrue(output.contains(" * First paragraph."), output);
+        Assertions.assertTrue(output.contains(
+                " * Second paragraph with <em>HTML</em>, [a link](https://example.test), and ![an image](image.png)."),
+                output);
+        Assertions.assertTrue(output.contains(" * @since 1.0"), output);
+        Assertions.assertTrue(output.contains(" * @deprecated Use a replacement."), output);
+        Assertions.assertTrue(output.contains(" * @see OtherType"), output);
+        Assertions.assertTrue(output.contains(" * @author Existing author"), output);
+        Assertions.assertTrue(output.contains(" * @version 2"), output);
+        Assertions.assertTrue(output.contains(" * @customTag Preserve me."), output);
+        Assertions.assertFalse(output.contains("///"), output);
     }
 
     @Test

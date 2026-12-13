@@ -16,13 +16,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.execution.MavenSession;
-import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
@@ -32,7 +29,6 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.DirectoryScanner;
-import org.codehaus.plexus.util.xml.Xpp3Dom;
 
 /**
  * The Class JautodocMojo.
@@ -44,7 +40,7 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project}", readonly = true)
     private MavenProject project;
 
-    /** The Maven session, used for compiler configuration supplied as a user property. */
+    /** The Maven session, used for compiler properties supplied on the command line. */
     @Parameter(defaultValue = "${session}", readonly = true)
     private MavenSession session;
 
@@ -283,200 +279,14 @@ public class JautodocMojo extends AbstractMojo {
      * @return the configured Java language level
      */
     private int projectCompilerLevel() {
-        final Properties properties = this.project == null || this.project.getProperties() == null ? new Properties()
-                : new Properties(this.project.getProperties());
-        if (this.session != null) {
+        final var properties = new Properties();
+        if (this.project != null && this.project.getProperties() != null) {
+            properties.putAll(this.project.getProperties());
+        }
+        if (this.session != null && this.session.getUserProperties() != null) {
             properties.putAll(this.session.getUserProperties());
         }
-        final var compileLevel = this.compilerLanguageLevel("compile", "maven.compiler.release",
-                "maven.compiler.source", "maven.compiler.target", 8, properties);
-        final var testLevel = this.compilerLanguageLevel("testCompile", "maven.compiler.testRelease",
-                "maven.compiler.testSource", "maven.compiler.testTarget", compileLevel, properties);
-        return Math.min(compileLevel, testLevel);
-    }
-
-    /**
-     * Determines the Java language level for a compiler execution.
-     *
-     * @param goal
-     *            the compiler goal
-     * @param releaseProperty
-     *            the release property name
-     * @param sourceProperty
-     *            the source property name
-     * @param targetProperty
-     *            the target property name
-     * @param defaultLevel
-     *            the level used when the compiler configuration is absent
-     * @param properties
-     *            the project and Maven user properties
-     *
-     * @return the configured Java language level
-     */
-    private int compilerLanguageLevel(final String goal, final String releaseProperty, final String sourceProperty,
-            final String targetProperty, final int defaultLevel, final Properties properties) {
-        final var release = this.compilerSetting(goal, "release", releaseProperty, properties);
-        if (release != null) {
-            return JautodocMojo.parseJavaVersion(release, releaseProperty);
-        }
-
-        final var source = this.compilerSetting(goal, "source", sourceProperty, properties);
-        final var target = this.compilerSetting(goal, "target", targetProperty, properties);
-        final var sourceLevel = source == null ? defaultLevel : JautodocMojo.parseJavaVersion(source, sourceProperty);
-        final var targetLevel = target == null ? sourceLevel : JautodocMojo.parseJavaVersion(target, targetProperty);
-        return Math.min(sourceLevel, targetLevel);
-    }
-
-    /**
-     * Reads a compiler setting from the project properties or Maven Compiler Plugin configuration.
-     *
-     * @param option
-     *            the compiler option
-     * @param properties
-     *            the project properties
-     *
-     * @return the configured value, or null when it is absent
-     */
-    private String compilerSetting(final String goal, final String option, final String propertyName,
-            final Properties properties) {
-        final var pluginValue = JautodocMojo.compilerPluginSetting(this.project, option, goal);
-        final var value = pluginValue != null ? pluginValue : properties.getProperty(propertyName);
-        return JautodocMojo.resolveProjectProperty(value, properties);
-    }
-
-    /**
-     * Finds an option in the effective compiler plugin declaration, including plugin management and compile executions.
-     *
-     * @param project
-     *            the Maven project
-     * @param option
-     *            the option name
-     *
-     * @return the configured option, or null when it is absent
-     */
-    private static String compilerPluginSetting(final MavenProject project, final String option, final String goal) {
-        if (project == null || project.getBuild() == null) {
-            return null;
-        }
-        final var build = project.getBuild();
-        final var configured = JautodocMojo.pluginSetting(build.getPlugins(), option, goal);
-        if (configured != null) {
-            return configured;
-        }
-        return build.getPluginManagement() == null ? null
-                : JautodocMojo.pluginSetting(build.getPluginManagement().getPlugins(), option, goal);
-    }
-
-    /**
-     * Reads an option from a compiler plugin, preferring compile-execution configuration.
-     *
-     * @param plugins
-     *            the plugin declarations
-     * @param option
-     *            the option name
-     *
-     * @return the configured option, or null when it is absent
-     */
-    private static String pluginSetting(final List<Plugin> plugins, final String option, final String goal) {
-        for (final Plugin plugin : plugins) {
-            if (!"org.apache.maven.plugins".equals(plugin.getGroupId())
-                    || !"maven-compiler-plugin".equals(plugin.getArtifactId())) {
-                continue;
-            }
-            for (final var execution : plugin.getExecutions()) {
-                if (execution.getGoals().contains(goal)) {
-                    final var value = JautodocMojo.configurationValue(execution.getConfiguration(), option);
-                    if (value != null) {
-                        return value;
-                    }
-                }
-            }
-            final var value = JautodocMojo.configurationValue(plugin.getConfiguration(), option);
-            if (value != null) {
-                return value;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Gets an XML configuration element.
-     *
-     * @param configuration
-     *            the plugin configuration
-     * @param option
-     *            the option name
-     *
-     * @return the option value, or null when it is absent
-     */
-    private static String configurationValue(final Object configuration, final String option) {
-        if (!(configuration instanceof final Xpp3Dom dom)) {
-            return null;
-        }
-        final var child = dom.getChild(option);
-        if (child != null && child.getValue() != null && !child.getValue().isBlank()) {
-            return child.getValue().trim();
-        }
-        final var compilerArgs = dom.getChild("compilerArgs");
-        if (compilerArgs == null) {
-            return null;
-        }
-        final var args = compilerArgs.getChildren("arg");
-        for (var i = 0; i < args.length; i++) {
-            final var arg = args[i].getValue();
-            if (arg == null) {
-                continue;
-            }
-            for (final var flag : new String[] { "--" + option, "-" + option }) {
-                if (arg.startsWith(flag + "=")) {
-                    return arg.substring(flag.length() + 1);
-                }
-                if (flag.equals(arg) && i + 1 < args.length) {
-                    return args[i + 1].getValue();
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Resolves a Maven project property expression without falling back to the Maven runtime's Java version.
-     *
-     * @param value
-     *            the configured value
-     * @param properties
-     *            the project properties
-     *
-     * @return the resolved value, or null when it is absent
-     */
-    private static String resolveProjectProperty(String value, final Properties properties) {
-        for (var depth = 0; value != null && depth < 10; depth++) {
-            final var matcher = Pattern.compile("^\\$\\{([^}]+)}$").matcher(value.trim());
-            if (!matcher.matches()) {
-                return value.trim();
-            }
-            value = properties.getProperty(matcher.group(1));
-        }
-        return value == null ? null : value.trim();
-    }
-
-    /**
-     * Parses a Maven Java version value such as {@code 1.8}, {@code 17}, or {@code 23-ea}.
-     *
-     * @param value
-     *            the version value
-     * @param setting
-     *            the setting name used in validation errors
-     *
-     * @return the major Java version
-     */
-    private static int parseJavaVersion(final String value, final String setting) {
-        final Matcher matcher = Pattern.compile("^(?:1\\.)?(\\d+)").matcher(value.trim());
-        if (!matcher.find()) {
-            throw new IllegalArgumentException(
-                    "Unable to determine Java language level from " + setting + ": " + value);
-        }
-        return Integer.parseInt(matcher.group(1));
+        return JavaCompilerLevel.determine(properties);
     }
 
     /**
