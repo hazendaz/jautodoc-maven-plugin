@@ -133,6 +133,40 @@ class JautodocMojoTest {
 
     @Test
     @InjectMojo(goal = "jautodoc")
+    void completesTagsInOrderAndDoesNotRewriteOnSecondExecution(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        final var expected = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @param <T> the t
+                     * @param value the value
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        Files.writeString(file, source);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
     void generatesPrivateUtilityConstructor(final JautodocMojo mojo) throws Exception {
         final var file = this.tempDir.resolve("Example.java");

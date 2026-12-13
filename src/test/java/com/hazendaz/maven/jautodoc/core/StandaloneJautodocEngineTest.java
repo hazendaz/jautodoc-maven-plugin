@@ -546,9 +546,9 @@ public class StandaloneJautodocEngineTest {
                      * Existing description.
                      *
                      * @param name existing name
-                     * @throws Exception existing exception
                      * @param count the count
                      * @return the int
+                     * @throws Exception existing exception
                      */
                     int run(String name, int count) throws Exception { return 0; }
                     /** Complete method.

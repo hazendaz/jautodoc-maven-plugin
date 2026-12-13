@@ -224,6 +224,34 @@ class ImplicitConstructorTest {
     }
 
     @Test
+    void ordersMarkdownTagsAndDocumentsGeneratedUtilityConstructorWithPrivateVisibilityDisabled() {
+        final var config = enabled();
+        config.setJavaLanguageLevel(23);
+        config.setUseMarkdown(true);
+        config.setVisibilityPrivate(false);
+        final var engine = new StandaloneJautodocEngine(config);
+        final var source = """
+                /// Utility.
+                public final class Example {
+                    /// Process.
+                    /// @return existing result
+                    public static <T> T process(T value) { return value; }
+                }
+                """;
+        final var result = engine.processSource(source);
+        Assertions.assertTrue(result.contains("""
+                    /// Process.
+                    /// @param <T> the t
+                    /// @param value the value
+                    /// @return existing result
+                    public static <T> T process(T value) { return value; }
+                """), result);
+        Assertions.assertTrue(result.contains("/// Instantiates a new example.\n"), result);
+        Assertions.assertTrue(result.contains("private Example()"), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+    }
+
+    @Test
     void utilityDetectionPreservesSuperclassChecksAndSourceFormatting() {
         for (final var separator : List.of("\n", "\r\n", "\r")) {
             final var config = enabled();
