@@ -158,6 +158,12 @@
             <version>${commons-logging.version}</version>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>2.0.20</version>
+            <scope>provided</scope>
+        </dependency>
 
         <!-- Plexus – only plexus-utils is needed for DirectoryScanner -->
         <dependency>

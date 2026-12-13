@@ -10,8 +10,10 @@ import com.hazendaz.maven.jautodoc.core.internal.HeaderProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -25,6 +27,8 @@ import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
 import org.eclipse.jface.text.BadLocationException;
 import org.eclipse.jface.text.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Standalone Jautodoc engine: processes Java source files entirely from the file system using Eclipse JDT AST / text
@@ -42,7 +46,7 @@ import org.eclipse.jface.text.Document;
 public final class StandaloneJautodocEngine {
 
     /** The logger. */
-    private static final System.Logger LOGGER = System.getLogger(StandaloneJautodocEngine.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(StandaloneJautodocEngine.class);
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -63,8 +67,7 @@ public final class StandaloneJautodocEngine {
      *            the config
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config) {
-        this(config, (file, error) -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING,
-                "Unable to process " + file, error));
+        this(config, StandaloneJautodocEngine::logFailure);
     }
 
     /**
@@ -77,8 +80,22 @@ public final class StandaloneJautodocEngine {
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler) {
-        this(config, failureHandler, List.of(),
-                message -> StandaloneJautodocEngine.LOGGER.log(System.Logger.Level.WARNING, message));
+        this(config, failureHandler, List.of(), message -> StandaloneJautodocEngine.LOGGER.warn("{}", message));
+    }
+
+    /**
+     * Creates an engine with the default failure handler and an explicit source-analysis classpath and warning handler.
+     *
+     * @param config
+     *            the configuration
+     * @param classpath
+     *            classpath entries for resolving source types
+     * @param warningHandler
+     *            receives constructor-generation warnings
+     */
+    public StandaloneJautodocEngine(final JautodocConfiguration config, final List<String> classpath,
+            final Consumer<String> warningHandler) {
+        this(config, StandaloneJautodocEngine::logFailure, classpath, warningHandler);
     }
 
     /**
@@ -119,25 +136,38 @@ public final class StandaloneJautodocEngine {
         final var sourceProcessor = new JavaSourceProcessor(this.config, this.classpath, this.warningHandler);
 
         for (final Path file : files) {
+            Exception failure = null;
             try {
-                if (!Files.exists(file)) {
-                    throw new NoSuchFileException(file.toString());
-                }
-                if (!Files.isWritable(file)) {
-                    readOnly++;
-                    continue;
-                }
-                final var original = Files.readString(file, StandardCharsets.UTF_8);
-                final var result = this.processSource(original, sourceProcessor, file);
+                if (Files.notExists(file)) {
+                    failure = new NoSuchFileException(file.toString(), null, "Source file does not exist");
+                } else if (!Files.isReadable(file)) {
+                    if (Files.notExists(file)) {
+                        failure = new NoSuchFileException(file.toString(), null, "Source file does not exist");
+                    } else {
+                        failure = new AccessDeniedException(file.toString(), null, "Source file is not readable");
+                    }
+                } else if (!Files.isWritable(file)) {
+                    if (Files.notExists(file)) {
+                        failure = new NoSuchFileException(file.toString(), null, "Source file does not exist");
+                    } else {
+                        readOnly++;
+                    }
+                } else {
+                    final var original = Files.readString(file, StandardCharsets.UTF_8);
+                    final var result = this.processSource(original, sourceProcessor, file);
 
-                if (!result.equals(original)) {
-                    Files.writeString(file, result, StandardCharsets.UTF_8);
-                    modified++;
+                    if (!result.equals(original)) {
+                        Files.writeString(file, result, StandardCharsets.UTF_8);
+                        modified++;
+                    }
+                    success++;
                 }
-                success++;
             } catch (final IOException | RuntimeException e) {
+                failure = e;
+            }
+            if (failure != null) {
                 fail++;
-                this.failureHandler.accept(file, e);
+                this.failureHandler.accept(file, failure);
             }
         }
 
@@ -160,6 +190,20 @@ public final class StandaloneJautodocEngine {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    static void logFailure(final Path file, final Exception error) {
+        if (error instanceof IOException || error instanceof SecurityException) {
+            if (error instanceof NoSuchFileException || error instanceof FileNotFoundException) {
+                StandaloneJautodocEngine.LOGGER.warn("Unable to process {}: source file not found ({})", file,
+                        error.toString());
+            } else {
+                StandaloneJautodocEngine.LOGGER.warn("Unable to process {}: {}", file, error.toString());
+            }
+            StandaloneJautodocEngine.LOGGER.debug("Failure processing {}", file, error);
+        } else {
+            StandaloneJautodocEngine.LOGGER.warn("Unexpected failure processing {}", file, error);
+        }
+    }
 
     /**
      * Process source.

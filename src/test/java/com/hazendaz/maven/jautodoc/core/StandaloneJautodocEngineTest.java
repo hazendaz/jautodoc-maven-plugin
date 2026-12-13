@@ -9,9 +9,11 @@ package com.hazendaz.maven.jautodoc.core;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.core.ToolFactory;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
@@ -701,21 +703,122 @@ public class StandaloneJautodocEngineTest {
      *             the io exception
      */
     @Test
-    void resultCounters_successAndMissing() throws IOException {
+    void resultCounters_successAndMissing() throws Exception {
         final var existing = this.tempDir.resolve("Exists.java");
         Files.writeString(existing, "package p;\npublic class Exists {}\n", StandardCharsets.UTF_8);
-
         final var missing = this.tempDir.resolve("Missing.java");
-        // intentionally not created
-
-        final var result = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults())
-                .process(java.util.List.of(existing, missing));
+        final List<Path> failures = new ArrayList<>();
+        final var result = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults(), (file, error) -> {
+            failures.add(file);
+            Assertions.assertInstanceOf(NoSuchFileException.class, error);
+        }).process(List.of(existing, missing));
 
         Assertions.assertEquals(1, result.getSuccessCount(), "One file should succeed");
         Assertions.assertEquals(2, result.getProcessedCount());
         Assertions.assertEquals(1, result.getModifiedCount());
         Assertions.assertEquals(1, result.getFailCount(), "One file should fail (missing)");
         Assertions.assertEquals(0, result.getReadOnlyCount());
+        Assertions.assertEquals(List.of(missing), failures);
+        Assertions.assertTrue(Files.readString(existing).contains("The Class Exists"));
+
+        final var log = this.failureLog("missing", false, missing);
+        Assertions.assertTrue(log.contains(missing.toString()), log);
+        Assertions.assertTrue(log.contains("Source file does not exist"), log);
+        Assertions.assertFalse(log.contains("\tat "), log);
+    }
+
+    @Test
+    void interspersedFailuresDoNotStopProcessing() throws IOException {
+        final var first = this.tempDir.resolve("First.java");
+        final var second = this.tempDir.resolve("Second.java");
+        final var third = this.tempDir.resolve("Third.java");
+        final var missingFirst = this.tempDir.resolve("MissingFirst.java");
+        final var missingSecond = this.tempDir.resolve("MissingSecond.java");
+        Files.writeString(first, "public class First {}\n");
+        Files.writeString(second, "public class Second {}\n");
+        Files.writeString(third, "public class Third {}\n");
+        final List<Path> failures = new ArrayList<>();
+        final var result = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults(),
+                (file, error) -> failures.add(file))
+                        .process(List.of(first, missingFirst, second, missingSecond, third));
+
+        Assertions.assertEquals(5, result.getProcessedCount());
+        Assertions.assertEquals(3, result.getSuccessCount());
+        Assertions.assertEquals(3, result.getModifiedCount());
+        Assertions.assertEquals(2, result.getFailCount());
+        Assertions.assertEquals(0, result.getReadOnlyCount());
+        Assertions.assertEquals(List.of(missingFirst, missingSecond), failures);
+        Assertions.assertTrue(Files.readString(first).contains("The Class First"));
+        Assertions.assertTrue(Files.readString(second).contains("The Class Second"));
+        Assertions.assertTrue(Files.readString(third).contains("The Class Third"));
+    }
+
+    @Test
+    void disappearingAndUnreadableFilesAreReported() throws IOException {
+        final var disappearing = this.tempDir.resolve("Disappearing.java");
+        final var disappearingBeforeWriteCheck = this.tempDir.resolve("DisappearingBeforeWriteCheck.java");
+        final var unreadable = this.tempDir.resolve("Unreadable.java");
+        Files.writeString(disappearing, "public class Disappearing {}\n");
+        Files.writeString(disappearingBeforeWriteCheck, "public class DisappearingBeforeWriteCheck {}\n");
+        Files.writeString(unreadable, "public class Unreadable {}\n");
+        final List<Path> failures = new ArrayList<>();
+        final List<Exception> errors = new ArrayList<>();
+        final var engine = new StandaloneJautodocEngine(StandaloneJautodocEngineTest.defaults(), (file, error) -> {
+            failures.add(file);
+            errors.add(error);
+        });
+        try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
+            files.when(() -> Files.readString(disappearing, StandardCharsets.UTF_8))
+                    .thenThrow(new NoSuchFileException(disappearing.toString()));
+            files.when(() -> Files.notExists(disappearingBeforeWriteCheck)).thenReturn(false, true);
+            files.when(() -> Files.isWritable(disappearingBeforeWriteCheck)).thenReturn(false);
+            files.when(() -> Files.isReadable(unreadable)).thenReturn(false);
+            final var result = engine.process(List.of(disappearing, disappearingBeforeWriteCheck, unreadable));
+            Assertions.assertEquals(3, result.getProcessedCount());
+            Assertions.assertEquals(3, result.getFailCount());
+            Assertions.assertEquals(0, result.getSuccessCount());
+            Assertions.assertEquals(0, result.getModifiedCount());
+            Assertions.assertEquals(0, result.getReadOnlyCount());
+        }
+        Assertions.assertEquals(List.of(disappearing, disappearingBeforeWriteCheck, unreadable), failures);
+        Assertions.assertInstanceOf(NoSuchFileException.class, errors.get(0));
+        Assertions.assertInstanceOf(NoSuchFileException.class, errors.get(1));
+        Assertions.assertInstanceOf(java.nio.file.AccessDeniedException.class, errors.get(2));
+    }
+
+    @Test
+    void expectedFailureIncludesThrowableAtDebugLevel() throws Exception {
+        final var missing = this.tempDir.resolve("Missing.java");
+        final var log = this.failureLog("missing", true, missing);
+        Assertions.assertTrue(log.contains(missing.toString()), log);
+        Assertions.assertTrue(log.contains("java.nio.file.NoSuchFileException"), log);
+        Assertions.assertTrue(log.contains("\tat "), log);
+    }
+
+    @Test
+    void unexpectedFailureRetainsThrowableAtNormalLevel() throws Exception {
+        final var source = this.tempDir.resolve("Unexpected.java");
+        Files.writeString(source, "class Unexpected extends MissingBase {}\n");
+        final var log = this.failureLog("unexpected", false, source);
+        Assertions.assertTrue(log.contains(source.toString()), log);
+        Assertions.assertTrue(log.contains("Unexpected diagnostic marker"), log);
+        Assertions.assertTrue(log.contains("java.lang.IllegalStateException"), log);
+        Assertions.assertTrue(log.contains("\tat "), log);
+    }
+
+    private String failureLog(final String mode, final boolean debug, final Path file) throws Exception {
+        final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        final var process = new ProcessBuilder(java,
+                "-Dorg.slf4j.simpleLogger.defaultLogLevel=" + (debug ? "debug" : "info"), "-cp",
+                System.getProperty("surefire.test.class.path"), FailureLoggingProbe.class.getName(), mode,
+                file.toString()).redirectErrorStream(true).start();
+        if (!process.waitFor(30, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            Assertions.fail("Failure logging probe timed out");
+        }
+        final var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        Assertions.assertEquals(0, process.exitValue(), output);
+        return output;
     }
 
     /**
