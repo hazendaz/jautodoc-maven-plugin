@@ -102,6 +102,15 @@ public final class JautodocConfiguration {
     /** Replace existing getter/setter Javadoc when deriving from field. */
     private boolean getterSetterFromFieldReplace = true;
 
+    /** Generate new documentation comments using Java Markdown Javadoc syntax. */
+    private boolean useMarkdown;
+
+    /** Convert existing documentation comments to the configured format. */
+    private boolean switchDocStyle;
+
+    /** Java language level of the project being processed. */
+    private int javaLanguageLevel = 21;
+
     /**
      * Instantiates a new jautodoc configuration.
      */
@@ -610,5 +619,65 @@ public final class JautodocConfiguration {
      */
     public void setGetterSetterFromFieldReplace(final boolean getterSetterFromFieldReplace) {
         this.getterSetterFromFieldReplace = getterSetterFromFieldReplace;
+    }
+
+    /**
+     * Checks whether new documentation should use Markdown comments.
+     *
+     * @return true when Markdown comments should be generated
+     */
+    public boolean isUseMarkdown() {
+        return this.useMarkdown;
+    }
+
+    /**
+     * Sets whether new documentation should use Markdown comments.
+     *
+     * @param useMarkdown
+     *            whether Markdown comments should be generated
+     */
+    public void setUseMarkdown(final boolean useMarkdown) {
+        this.useMarkdown = useMarkdown;
+    }
+
+    /**
+     * Checks whether existing comments should be converted to the configured format.
+     *
+     * @return true when existing comments should be converted
+     */
+    public boolean isSwitchDocStyle() {
+        return this.switchDocStyle;
+    }
+
+    /**
+     * Sets whether existing comments should be converted to the configured format.
+     *
+     * @param switchDocStyle
+     *            whether existing comments should be converted
+     */
+    public void setSwitchDocStyle(final boolean switchDocStyle) {
+        this.switchDocStyle = switchDocStyle;
+    }
+
+    /**
+     * Gets the project's Java language level.
+     *
+     * @return the Java language level
+     */
+    public int getJavaLanguageLevel() {
+        return this.javaLanguageLevel;
+    }
+
+    /**
+     * Sets the project's Java language level used for parsing.
+     *
+     * @param javaLanguageLevel
+     *            the Java language level
+     */
+    public void setJavaLanguageLevel(final int javaLanguageLevel) {
+        if (javaLanguageLevel < 1) {
+            throw new IllegalArgumentException("javaLanguageLevel must be greater than zero: " + javaLanguageLevel);
+        }
+        this.javaLanguageLevel = javaLanguageLevel;
     }
 }

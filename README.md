@@ -7,9 +7,9 @@
 
 ![hazendaz](src/site/resources/images/hazendaz-banner.jpg)
 
-JAutodoc Maven Plugin scans Java source files and generates or maintains Javadoc comments. It can also process file
-headers through its standalone engine. It runs as a Maven goal and does not require an Eclipse installation, an Eclipse
-workspace, or the original Eclipse plugin.
+JAutodoc Maven Plugin scans Java source files and generates or maintains traditional Javadoc or Java Markdown
+documentation comments. It can also process file headers through its standalone engine. It runs as a Maven goal and
+does not require an Eclipse installation, an Eclipse workspace, or the original Eclipse plugin.
 
 The project is a separate Maven implementation inspired by the
 [original Eclipse JAutodoc project](https://github.com/mkesting/jautodoc/). It uses Eclipse JDT libraries for Java source
@@ -152,6 +152,51 @@ mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dskip=true
 mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dmode=keep
 ```
 
+### Markdown Javadoc
+
+Markdown documentation comments use consecutive `///` lines (Java 23+, JEP 467):
+
+```java
+///
+/// Returns the configured name.
+///
+/// The name is shown in **bold** in generated reports.
+///
+/// @return the configured name
+///
+public String getName() {
+    return name;
+}
+```
+
+Traditional `/** ... */` Javadoc remains the default. Enable Markdown for newly generated comments with
+`<useMarkdown>true</useMarkdown>`; this does not convert existing comments. Existing comments keep their current format
+when completed or replaced. To explicitly convert existing comments as well, set `<switchDocStyle>true</switchDocStyle>`.
+For example, convert existing comments to Markdown while generating new ones in that style:
+
+```xml
+<configuration>
+    <useMarkdown>true</useMarkdown>
+    <switchDocStyle>true</switchDocStyle>
+</configuration>
+```
+
+Set `useMarkdown` to `false` and leave `switchDocStyle` enabled to convert existing Markdown comments back to
+traditional Javadoc. The comment `mode` still applies: `keep` leaves existing comments unchanged, while `complete` and
+`replace` can perform the requested conversion.
+
+Markdown comments require the **project's configured Java source/release level to be 23 or newer**. The plugin checks
+`maven.compiler.release` or the Maven Compiler Plugin's `<release>` first; without a release it checks the configured
+`source` and `target` values, including `maven.compiler.*` properties and compiler-plugin configuration. If no
+compiler level is configured, Java 8 is assumed. The JVM running Maven does not determine the project's language level:
+a build running on JDK 25 still rejects Markdown when the project targets Java 17. A request to generate Markdown for
+an older project fails with a configuration error rather than writing unsupported source syntax. Since the scanner
+processes both main and test Java files, the lower effective level from `compile` and `testCompile` is used when those
+executions have different settings.
+
+The generated Markdown format retains Javadoc tags such as `@param`, `@return`, and `@throws`. Existing Markdown text,
+including fenced code and inline formatting, is preserved when the plugin completes missing descriptions or tags.
+
 ## Configuration reference
 
 Every parameter below belongs to the `jautodoc` Mojo. User properties are unprefixed Maven properties, usable as
@@ -199,6 +244,13 @@ configuration errors.
 
 In all modes, generation remains subject to visibility, type/field/method switches, and the getter/setter filters.
 
+### Documentation format
+
+| XML element | User property | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `<useMarkdown>` | `useMarkdown` | `boolean` | `false` | Generate new comments using Java Markdown Javadoc (`///`). Requires the project compiler source/release level to be Java 23 or newer. Existing comments are not converted unless `<switchDocStyle>true</switchDocStyle>` is set. |
+| `<switchDocStyle>` | `switchDocStyle` | `boolean` | `false` | Convert existing comments between Markdown and traditional Javadoc to match `<useMarkdown>`. With the default `false`, existing comments retain their current format. `keep` mode always leaves existing comments unchanged. |
+
 ### Methods, constructors, and generated descriptions
 
 | XML element | User property | Type | Default | Description |
@@ -235,7 +287,9 @@ to the whole declaration.
 
 Generated comments and constructors use the detected line separator from the source (LF, CRLF, or CR). Existing
 indentation and source formatting are not otherwise rewritten unless the optional formatter is enabled. The source
-parser and formatter are configured for Java 21 syntax; the plugin itself requires Java 25 to run.
+parser keeps its Java 21 baseline for traditional projects and uses the configured Java 23+ level for Markdown
+projects, capped at the latest syntax level supported by the bundled Eclipse JDT. The plugin itself requires Java 25
+to run; that runtime requirement is independent of the project's compiler level.
 
 ### File headers
 

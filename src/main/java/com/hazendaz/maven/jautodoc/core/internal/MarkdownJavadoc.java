@@ -1,0 +1,528 @@
+/*
+ * SPDX-License-Identifier: EPL-2.0
+ * See LICENSE file for details.
+ *
+ * Copyright 2018-2026 hazendaz
+ */
+package com.hazendaz.maven.jautodoc.core.internal;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Source-range operations for Java Markdown documentation comments. */
+final class MarkdownJavadoc {
+
+    private static final Pattern BLOCK_TAG = Pattern.compile("^@(param|return|throws|exception)\\b(?:\\s+(.*))?$");
+
+    private final int startOffset;
+    private final int endOffset;
+    private final String indentation;
+    private final String text;
+
+    private MarkdownJavadoc(final int startOffset, final int endOffset, final String indentation, final String text) {
+        this.startOffset = startOffset;
+        this.endOffset = endOffset;
+        this.indentation = indentation;
+        this.text = text;
+    }
+
+    int startOffset() {
+        return this.startOffset;
+    }
+
+    int endOffset() {
+        return this.endOffset;
+    }
+
+    String indentation() {
+        return this.indentation;
+    }
+
+    String text() {
+        return this.text;
+    }
+
+    /**
+     * Finds the immediately preceding consecutive {@code ///} comment block.
+     *
+     * @param source
+     *            the complete source
+     * @param declarationOffset
+     *            the start of the declaration
+     *
+     * @return the documentation comment, or null when none is attached
+     */
+    static MarkdownJavadoc find(final String source, final int declarationOffset) {
+        var lineStart = MarkdownJavadoc.lineStartOffset(source, declarationOffset);
+        final var currentLineEnd = MarkdownJavadoc.lineEndOffset(source, lineStart);
+        final var currentLine = source.substring(lineStart, currentLineEnd);
+        final var currentMarker = MarkdownJavadoc.firstNonWhitespace(currentLine);
+        if (currentMarker < currentLine.length() && currentLine.startsWith("///", currentMarker)) {
+            var end = currentLineEnd;
+            var nextLineStart = MarkdownJavadoc.nextLineStart(source, currentLineEnd);
+            while (nextLineStart < source.length()) {
+                final var nextLineEnd = MarkdownJavadoc.lineEndOffset(source, nextLineStart);
+                final var nextLine = source.substring(nextLineStart, nextLineEnd);
+                final var marker = MarkdownJavadoc.firstNonWhitespace(nextLine);
+                if (marker >= nextLine.length() || !nextLine.startsWith("///", marker)) {
+                    break;
+                }
+                end = nextLineEnd;
+                nextLineStart = MarkdownJavadoc.nextLineStart(source, nextLineEnd);
+            }
+            return new MarkdownJavadoc(lineStart, end, currentLine.substring(0, currentMarker),
+                    source.substring(lineStart, end));
+        }
+
+        var commentStart = -1;
+        var commentEnd = -1;
+        var indentation = "";
+        var skippedBlankLines = false;
+
+        while (lineStart > 0) {
+            final var previous = MarkdownJavadoc.previousLine(source, lineStart);
+            if (previous == null) {
+                break;
+            }
+            final var line = source.substring(previous.start(), previous.end());
+            if (line.isBlank()) {
+                if (commentStart >= 0) {
+                    break;
+                }
+                skippedBlankLines = true;
+                lineStart = previous.start();
+                continue;
+            }
+
+            final var firstNonWhitespace = MarkdownJavadoc.firstNonWhitespace(line);
+            if (firstNonWhitespace < line.length() && line.startsWith("///", firstNonWhitespace)) {
+                commentStart = previous.start();
+                if (commentEnd < 0) {
+                    commentEnd = previous.end();
+                    indentation = line.substring(0, firstNonWhitespace);
+                }
+                lineStart = previous.start();
+                skippedBlankLines = false;
+                continue;
+            }
+            if (commentStart >= 0 || skippedBlankLines) {
+                break;
+            }
+            return null;
+        }
+
+        if (commentStart < 0) {
+            return null;
+        }
+        return new MarkdownJavadoc(commentStart, commentEnd, indentation, source.substring(commentStart, commentEnd));
+    }
+
+    /**
+     * Completes a Markdown comment without rewriting any existing source line.
+     *
+     * @param description
+     *            the generated description
+     * @param requiredTags
+     *            the required tags
+     * @param lineSeparator
+     *            the source line separator
+     *
+     * @return the completed comment text
+     */
+    String complete(final String description, final List<String> requiredTags, final String lineSeparator) {
+        return MarkdownJavadoc.complete(this.text, this.indentation, description, requiredTags, lineSeparator);
+    }
+
+    static String complete(final String text, final String indentation, final String description,
+            final List<String> requiredTags, final String lineSeparator) {
+        var completed = text;
+        final var parsed = MarkdownJavadoc.parse(completed);
+        if (!parsed.hasDescription() && !description.isEmpty()) {
+            final var insertion = parsed.firstTagOffset() >= 0 ? parsed.firstTagOffset()
+                    : MarkdownJavadoc.lines(completed).get(0).end();
+            final String textToInsert;
+            if (parsed.firstTagOffset() >= 0) {
+                textToInsert = indentation + "/// " + description + lineSeparator + indentation + "///" + lineSeparator;
+            } else {
+                textToInsert = lineSeparator + indentation + "/// " + description;
+            }
+            completed = MarkdownJavadoc.insert(completed, insertion, textToInsert);
+        }
+
+        final var afterDescription = MarkdownJavadoc.parse(completed);
+        final var missing = MarkdownJavadoc.missingTags(requiredTags, afterDescription);
+        if (!missing.isEmpty()) {
+            final var lines = MarkdownJavadoc.lines(completed);
+            final var insertion = afterDescription.openFenceOffset() >= 0 ? afterDescription.openFenceOffset()
+                    : MarkdownJavadoc.tagInsertionOffset(completed, lines);
+            final var textToInsert = MarkdownJavadoc.tagInsertion(completed, lines, insertion, missing, indentation,
+                    lineSeparator, afterDescription.openFenceOffset() >= 0);
+            completed = MarkdownJavadoc.insert(completed, insertion, textToInsert);
+        }
+        return completed;
+    }
+
+    /**
+     * Converts a traditional Javadoc comment to Markdown comment lines.
+     *
+     * @param javadoc
+     *            the traditional comment text
+     * @param indentation
+     *            the declaration indentation
+     * @param lineSeparator
+     *            the source line separator
+     *
+     * @return the Markdown comment text
+     */
+    static String fromJavadoc(final String javadoc, final String indentation, final String lineSeparator) {
+        final var inner = javadoc.substring(3, javadoc.length() - 2);
+        final var lines = MarkdownJavadoc.lines(inner);
+        final var converted = new ArrayList<String>(lines.size());
+        for (final var line : lines) {
+            var content = line.text();
+            final var first = MarkdownJavadoc.firstNonWhitespace(content);
+            if (first < content.length() && content.charAt(first) == '*') {
+                content = content.substring(first + 1);
+                if (content.startsWith(" ")) {
+                    content = content.substring(1);
+                }
+            } else if (converted.isEmpty() && content.startsWith(" ")) {
+                content = content.substring(1);
+            }
+            if (converted.isEmpty()) {
+                content = MarkdownJavadoc.stripOneTrailingSpace(content);
+            }
+            converted.add(indentation + "///" + (content.isEmpty() ? "" : " " + content));
+        }
+        return String.join(lineSeparator, converted);
+    }
+
+    /**
+     * Converts Markdown comment lines to a traditional Javadoc comment.
+     *
+     * @param markdown
+     *            the Markdown comment text
+     * @param indentation
+     *            the declaration indentation
+     * @param lineSeparator
+     *            the source line separator
+     *
+     * @return the traditional comment text
+     */
+    static String toJavadoc(final String markdown, final String indentation, final String lineSeparator) {
+        final var lines = MarkdownJavadoc.lines(markdown);
+        final var content = lines.stream().map(line -> MarkdownJavadoc.content(line.text())).toList();
+        var firstContent = 0;
+        var lastContent = content.size() - 1;
+        while (firstContent <= lastContent && content.get(firstContent).isBlank()) {
+            firstContent++;
+        }
+        while (lastContent >= firstContent && content.get(lastContent).isBlank()) {
+            lastContent--;
+        }
+        final var parsed = MarkdownJavadoc.parse(markdown);
+        var firstTagLine = -1;
+        for (var i = 0; i < lines.size(); i++) {
+            if (lines.get(i).start() == parsed.firstTagOffset()) {
+                firstTagLine = i;
+                break;
+            }
+        }
+        final var converted = new ArrayList<String>(lines.size() + 2);
+        converted.add(indentation + "/**");
+        for (var i = firstContent; i <= lastContent; i++) {
+            if (i == firstTagLine && i > firstContent && !content.get(i - 1).isBlank()
+                    && MarkdownJavadoc.blockTag(content.get(i - 1).stripLeading()) == null) {
+                converted.add(indentation + " *");
+            }
+            final var lineContent = content.get(i);
+            converted.add(indentation + " *" + (lineContent.isEmpty() ? "" : " " + lineContent));
+        }
+        converted.add(indentation + " */");
+        return String.join(lineSeparator, converted);
+    }
+
+    private static Parsed parse(final String comment) {
+        final var lines = MarkdownJavadoc.lines(comment);
+        final Set<String> params = new HashSet<>();
+        final Set<String> throwsTags = new HashSet<>();
+        var hasReturn = false;
+        var firstTagOffset = -1;
+        var openFenceOffset = -1;
+        var fenceChar = '\0';
+        var fenceLength = 0;
+        var hasDescription = false;
+
+        for (final var line : lines) {
+            final var content = MarkdownJavadoc.content(line.text());
+            final var trimmed = content.stripLeading();
+            if (fenceChar != '\0') {
+                if (MarkdownJavadoc.isFence(trimmed, fenceChar, fenceLength)) {
+                    fenceChar = '\0';
+                    fenceLength = 0;
+                    openFenceOffset = -1;
+                }
+                continue;
+            }
+
+            final var tag = MarkdownJavadoc.blockTag(trimmed);
+            if (tag != null) {
+                if (firstTagOffset < 0) {
+                    firstTagOffset = line.start();
+                }
+                switch (tag.name()) {
+                    case "param" -> {
+                        final var name = MarkdownJavadoc.parameterName(tag.argument());
+                        if (name != null) {
+                            params.add(name);
+                        }
+                    }
+                    case "return" -> hasReturn = true;
+                    case "throws", "exception" -> {
+                        final var name = MarkdownJavadoc.firstWord(tag.argument());
+                        if (name != null) {
+                            throwsTags.add(name);
+                        }
+                    }
+                    default -> {
+                        // All recognized block tags are handled above.
+                    }
+                }
+                continue;
+            }
+
+            final var fence = MarkdownJavadoc.fence(trimmed);
+            if (fence != null) {
+                fenceChar = fence.character();
+                fenceLength = fence.length();
+                openFenceOffset = line.start();
+                if (firstTagOffset < 0) {
+                    hasDescription = true;
+                }
+                continue;
+            }
+            if (firstTagOffset < 0 && !trimmed.isBlank()) {
+                hasDescription = true;
+            }
+        }
+        return new Parsed(params, throwsTags, hasReturn, hasDescription, firstTagOffset, openFenceOffset);
+    }
+
+    private static List<String> missingTags(final List<String> requiredTags, final Parsed parsed) {
+        final var missing = new ArrayList<String>();
+        for (final var tag : requiredTags) {
+            if (tag.startsWith("@param ")) {
+                final var name = MarkdownJavadoc.parameterName(tag.substring(7));
+                if (name != null && !parsed.params().contains(name)) {
+                    missing.add(tag);
+                }
+            } else if (tag.startsWith("@throws ")) {
+                final var name = MarkdownJavadoc.firstWord(tag.substring(8));
+                if (name != null && !parsed.throwsTags().contains(name)) {
+                    missing.add(tag);
+                }
+            } else if (tag.startsWith("@return ") && !parsed.hasReturn()) {
+                missing.add(tag);
+            }
+        }
+        return missing;
+    }
+
+    private static String tagInsertion(final String comment, final List<Line> lines, final int insertion,
+            final List<String> tags, final String indentation, final String lineSeparator, final boolean beforeFence) {
+        final var previousLine = MarkdownJavadoc.lineBefore(lines, insertion);
+        final var previousContent = previousLine == null ? "" : MarkdownJavadoc.content(previousLine.text()).trim();
+        final var previousTag = MarkdownJavadoc.blockTag(previousContent) != null;
+        final var atLineStart = insertion < comment.length()
+                && (insertion == 0 || comment.charAt(insertion - 1) == '\n' || comment.charAt(insertion - 1) == '\r');
+        final var builder = new StringBuilder();
+        if (!atLineStart) {
+            builder.append(lineSeparator);
+        }
+        if (!previousContent.isEmpty() && !previousTag) {
+            builder.append(indentation).append("///").append(lineSeparator);
+        }
+        for (final var tag : tags) {
+            builder.append(indentation).append("/// ").append(tag).append(lineSeparator);
+        }
+        if (beforeFence) {
+            builder.append(indentation).append("///").append(lineSeparator);
+        } else if (insertion == comment.length()) {
+            builder.setLength(builder.length() - lineSeparator.length());
+        }
+        return builder.toString();
+    }
+
+    private static int tagInsertionOffset(final String comment, final List<Line> lines) {
+        for (var i = lines.size() - 1; i >= 0; i--) {
+            if (!MarkdownJavadoc.content(lines.get(i).text()).isBlank()) {
+                return i + 1 < lines.size() ? lines.get(i + 1).start() : comment.length();
+            }
+        }
+        return comment.length();
+    }
+
+    private static List<Line> lines(final String text) {
+        final var result = new ArrayList<Line>();
+        var start = 0;
+        for (var i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n' || text.charAt(i) == '\r') {
+                result.add(new Line(start, i, text.substring(start, i)));
+                if (text.charAt(i) == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') {
+                    i++;
+                }
+                start = i + 1;
+            }
+        }
+        result.add(new Line(start, text.length(), text.substring(start)));
+        return result;
+    }
+
+    private static String content(final String line) {
+        final var start = MarkdownJavadoc.firstNonWhitespace(line);
+        if (start >= line.length() || !line.startsWith("///", start)) {
+            return "";
+        }
+        var contentStart = start + 3;
+        if (contentStart < line.length() && line.charAt(contentStart) == ' ') {
+            contentStart++;
+        }
+        return line.substring(contentStart);
+    }
+
+    private static Tag blockTag(final String text) {
+        final Matcher matcher = MarkdownJavadoc.BLOCK_TAG.matcher(text);
+        return matcher.matches() ? new Tag(matcher.group(1), matcher.group(2)) : null;
+    }
+
+    private static String parameterName(final String argument) {
+        if (argument == null || argument.isBlank()) {
+            return null;
+        }
+        final var value = argument.stripLeading();
+        if (value.startsWith("<")) {
+            final var end = value.indexOf('>');
+            return end < 0 ? null : value.substring(0, end + 1).replaceAll("\\s", "");
+        }
+        return MarkdownJavadoc.firstWord(value);
+    }
+
+    private static String firstWord(final String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        final var value = text.stripLeading();
+        final var end = value.indexOf(' ');
+        return end < 0 ? value : value.substring(0, end);
+    }
+
+    private static Fence fence(final String text) {
+        if (text.startsWith("```") || text.startsWith("~~~")) {
+            final var character = text.charAt(0);
+            var length = 1;
+            while (length < text.length() && text.charAt(length) == character) {
+                length++;
+            }
+            return length >= 3 ? new Fence(character, length) : null;
+        }
+        return null;
+    }
+
+    private static boolean isFence(final String text, final char character, final int minimumLength) {
+        final var fence = MarkdownJavadoc.fence(text);
+        return fence != null && fence.character() == character && fence.length() >= minimumLength;
+    }
+
+    private static Line lineBefore(final List<Line> lines, final int offset) {
+        for (var i = lines.size() - 1; i >= 0; i--) {
+            if (lines.get(i).end() <= offset) {
+                return lines.get(i);
+            }
+        }
+        return null;
+    }
+
+    private static int firstNonWhitespace(final String value) {
+        var index = 0;
+        while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
+            index++;
+        }
+        return index;
+    }
+
+    private static String stripOneTrailingSpace(final String value) {
+        return value.endsWith(" ") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    private static String insert(final String source, final int offset, final String insertion) {
+        return source.substring(0, offset) + insertion + source.substring(offset);
+    }
+
+    private static int lineStartOffset(final String source, final int offset) {
+        var index = offset - 1;
+        while (index >= 0 && source.charAt(index) != '\n' && source.charAt(index) != '\r') {
+            index--;
+        }
+        return index + 1;
+    }
+
+    private static int lineEndOffset(final String source, final int start) {
+        var index = start;
+        while (index < source.length() && source.charAt(index) != '\n' && source.charAt(index) != '\r') {
+            index++;
+        }
+        return index;
+    }
+
+    private static int nextLineStart(final String source, final int lineEnd) {
+        if (lineEnd >= source.length()) {
+            return source.length();
+        }
+        var next = lineEnd + 1;
+        if (source.charAt(lineEnd) == '\r' && next < source.length() && source.charAt(next) == '\n') {
+            next++;
+        }
+        return next;
+    }
+
+    private static PreviousLine previousLine(final String source, final int lineStart) {
+        if (lineStart <= 0) {
+            return null;
+        }
+        var end = lineStart - 1;
+        if (source.charAt(end) == '\n' && end > 0 && source.charAt(end - 1) == '\r') {
+            end--;
+        }
+        if (source.charAt(end) == '\n' || source.charAt(end) == '\r') {
+            end--;
+        }
+        if (end < 0) {
+            return null;
+        }
+        var start = end;
+        while (start >= 0 && source.charAt(start) != '\n' && source.charAt(start) != '\r') {
+            start--;
+        }
+        return new PreviousLine(start + 1, end + 1);
+    }
+
+    private record Line(int start, int end, String text) {
+    }
+
+    private record PreviousLine(int start, int end) {
+    }
+
+    private record Tag(String name, String argument) {
+    }
+
+    private record Fence(char character, int length) {
+    }
+
+    private record Parsed(Set<String> params, Set<String> throwsTags, boolean hasReturn, boolean hasDescription,
+            int firstTagOffset, int openFenceOffset) {
+    }
+}
