@@ -40,10 +40,8 @@ final class JavaCompilerLevel {
         if (source == null && target == null) {
             return defaultLevel;
         }
-        final var sourceLevel = source == null ? Integer.MAX_VALUE
-                : JavaCompilerLevel.parseVersion(source, sourceProperty);
-        final var targetLevel = target == null ? Integer.MAX_VALUE
-                : JavaCompilerLevel.parseVersion(target, targetProperty);
+        final var sourceLevel = source == null ? 8 : JavaCompilerLevel.parseVersion(source, sourceProperty);
+        final var targetLevel = target == null ? 8 : JavaCompilerLevel.parseVersion(target, targetProperty);
         return Math.min(sourceLevel, targetLevel);
     }
 

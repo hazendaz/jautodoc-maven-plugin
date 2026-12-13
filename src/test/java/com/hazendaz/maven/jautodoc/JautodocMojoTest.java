@@ -365,6 +365,36 @@ class JautodocMojoTest {
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
+    void rejectsMarkdownWhenEitherCompilerPropertyIsMissing(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = "class Example {}\n";
+        Files.writeString(file, source);
+        final var properties = new Properties();
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getProperties()).thenReturn(properties);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "session", null);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+
+        for (final var property : new String[] { "maven.compiler.source", "maven.compiler.target",
+                "maven.compiler.testSource", "maven.compiler.testTarget" }) {
+            for (final var value : new String[] { "17", "23" }) {
+                properties.clear();
+                if (property.startsWith("maven.compiler.test")) {
+                    properties.setProperty("maven.compiler.release", "23");
+                }
+                properties.setProperty(property, value);
+
+                final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+                Assertions.assertTrue(error.getMessage().contains("detected Java 8"), error.getMessage());
+                Assertions.assertEquals(source, Files.readString(file));
+            }
+        }
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "useMarkdown", value = "true")
     void resolvesMavenCompilerReleasePropertyExpressions(final JautodocMojo mojo) throws Exception {
         final var file = this.tempDir.resolve("Example.java");
         Files.writeString(file, "class Example {}\n");
@@ -421,12 +451,17 @@ class JautodocMojoTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "maven.compiler.source,23", "maven.compiler.target,23" })
-    void compilerLevelSupportsOneSourceOrTargetProperty(final String property, final String value) {
+    @CsvSource({ "maven.compiler.source,23", "maven.compiler.target,23", "maven.compiler.source,17",
+            "maven.compiler.target,17", "maven.compiler.testSource,23", "maven.compiler.testTarget,23",
+            "maven.compiler.testSource,17", "maven.compiler.testTarget,17" })
+    void compilerLevelDefaultsMissingSourceOrTargetToJava8(final String property, final String value) {
         final var properties = new Properties();
+        if (property.startsWith("maven.compiler.test")) {
+            properties.setProperty("maven.compiler.release", "23");
+        }
         properties.setProperty(property, value);
 
-        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+        Assertions.assertEquals(8, JavaCompilerLevel.determine(properties));
     }
 
     @Test
@@ -435,6 +470,14 @@ class JautodocMojoTest {
         properties.setProperty("maven.compiler.release", "23");
 
         Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.remove("maven.compiler.release");
+        properties.setProperty("maven.compiler.source", "23");
+        properties.setProperty("maven.compiler.target", "23");
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.setProperty("maven.compiler.target", "17");
+        Assertions.assertEquals(17, JavaCompilerLevel.determine(properties));
     }
 
     @Test
@@ -450,6 +493,13 @@ class JautodocMojoTest {
 
         properties.setProperty("maven.compiler.release", "23");
         properties.setProperty("maven.compiler.testRelease", "23");
+        properties.setProperty("maven.compiler.testSource", "17");
+        properties.setProperty("maven.compiler.testTarget", "17");
+        Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
+
+        properties.remove("maven.compiler.release");
+        properties.setProperty("maven.compiler.source", "23");
+        properties.setProperty("maven.compiler.target", "23");
         Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
     }
 

@@ -189,7 +189,8 @@ Markdown comments require the **project's configured Java source/release level t
 compiler properties: `maven.compiler.release`, otherwise the lower of `maven.compiler.source` and
 `maven.compiler.target`. Test compilation uses `maven.compiler.testRelease` or the lower of
 `maven.compiler.testSource` and `maven.compiler.testTarget`, and inherits the main level when no test-specific property
-is set. Maven command-line user properties override project properties, including references such as
+is set. When a source/target pair is used, each missing value is assumed to be Java 8, including for test-specific
+overrides. Maven command-line user properties override project properties, including references such as
 `<maven.compiler.release>${java.version}</maven.compiler.release>`. Compiler settings written only as plugin XML or
 arbitrary compiler arguments are not inspected; use these standard properties when enabling Markdown. If no compiler
 level is configured, Java 8 is assumed. The JVM running Maven does not determine the project's language level: a build
