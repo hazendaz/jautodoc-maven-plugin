@@ -81,7 +81,6 @@ final class MarkdownJavadoc {
         var commentStart = -1;
         var commentEnd = -1;
         var indentation = "";
-        var skippedBlankLines = false;
 
         while (lineStart > 0) {
             final var previous = MarkdownJavadoc.previousLine(source, lineStart);
@@ -90,12 +89,7 @@ final class MarkdownJavadoc {
             }
             final var line = source.substring(previous.start(), previous.end());
             if (line.isBlank()) {
-                if (commentStart >= 0) {
-                    break;
-                }
-                skippedBlankLines = true;
-                lineStart = previous.start();
-                continue;
+                break;
             }
 
             final var firstNonWhitespace = MarkdownJavadoc.firstNonWhitespace(line);
@@ -106,10 +100,9 @@ final class MarkdownJavadoc {
                     indentation = line.substring(0, firstNonWhitespace);
                 }
                 lineStart = previous.start();
-                skippedBlankLines = false;
                 continue;
             }
-            if (commentStart >= 0 || skippedBlankLines) {
+            if (commentStart >= 0) {
                 break;
             }
             return null;
@@ -430,8 +423,22 @@ final class MarkdownJavadoc {
     }
 
     private static boolean isFence(final String text, final char character, final int minimumLength) {
-        final var fence = MarkdownJavadoc.fence(text);
-        return fence != null && fence.character() == character && fence.length() >= minimumLength;
+        if (text.isEmpty() || text.charAt(0) != character) {
+            return false;
+        }
+        var length = 0;
+        while (length < text.length() && text.charAt(length) == character) {
+            length++;
+        }
+        if (length < minimumLength) {
+            return false;
+        }
+        for (var i = length; i < text.length(); i++) {
+            if (!Character.isWhitespace(text.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Line lineBefore(final List<Line> lines, final int offset) {

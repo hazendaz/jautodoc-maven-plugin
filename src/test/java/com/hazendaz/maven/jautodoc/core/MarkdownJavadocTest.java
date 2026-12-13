@@ -112,6 +112,107 @@ class MarkdownJavadocTest {
     }
 
     @Test
+    void invalidClosingFenceDoesNotEndMarkdownCodeBlock() {
+        final var config = markdownConfiguration();
+        final var source = """
+                class Example {
+                    ///
+                    /// ```java
+                    /// example();
+                    /// ```java
+                    /// @param value this is code, not a Javadoc tag
+                    /// @return this is code, too
+                    /// ```
+                    /// @return the supplied value
+                    int read(int value) { return value; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        Assertions.assertTrue(output.contains("/// @param value this is code, not a Javadoc tag"), output);
+        Assertions.assertTrue(output.contains("/// @param value the value"), output);
+        Assertions.assertEquals(1, output.split("@return the supplied value", -1).length - 1, output);
+        Assertions.assertEquals(1, output.split("@param value the value", -1).length - 1, output);
+    }
+
+    @Test
+    void requiresSameDelimiterAndEnoughLengthForClosingFences() {
+        final var config = markdownConfiguration();
+        final var source = """
+                class Example {
+                    ///
+                    /// ````java
+                    /// @param value this is code
+                    /// ```
+                    /// ~~~~
+                    /// @return this is code
+                    /// ````
+                    /// @return the real return
+                    int read(int value) { return value; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        Assertions.assertTrue(output.contains("/// @param value this is code"), output);
+        Assertions.assertTrue(output.contains("/// @param value the value"), output);
+        Assertions.assertTrue(output.contains("/// @return this is code"), output);
+        Assertions.assertTrue(output.contains("/// @return the real return"), output);
+    }
+
+    @Test
+    void validClosingFencesEndMarkdownCodeBlocksAndAllowWhitespace() {
+        final var config = markdownConfiguration();
+        final var source = """
+                class Example {
+                    ///
+                    /// ````
+                    /// @param value this is code
+                    /// ``` `
+                    /// @return this is code
+                    /// ````
+                    /// ~~~~
+                    /// @throws IllegalStateException this is code
+                    /// ~~~~
+                    /// @return the real return
+                    int read(int value) throws IllegalStateException { return value; }
+                }
+                """;
+
+        final var output = new StandaloneJautodocEngine(config).processSource(source);
+
+        Assertions.assertTrue(output.contains("/// @param value this is code"), output);
+        Assertions.assertTrue(output.contains("/// @return this is code"), output);
+        Assertions.assertTrue(output.contains("/// @throws IllegalStateException this is code"), output);
+        Assertions.assertTrue(output.contains("/// @param value the value"), output);
+        Assertions.assertTrue(output.contains("/// @return the real return"), output);
+        Assertions.assertTrue(output.contains("/// @throws IllegalStateException the illegal state exception"), output);
+    }
+
+    @Test
+    void detachedMarkdownCommentIsNotAssociatedWithDeclaration() {
+        final var config = markdownConfiguration();
+        final var source = """
+                /// Documentation for something else.
+
+                class Example {
+                    public void execute() {
+                    }
+                }
+                """;
+
+        final var engine = new StandaloneJautodocEngine(config);
+        final var first = engine.processSource(source);
+        final var second = engine.processSource(first);
+
+        Assertions.assertTrue(first.contains("/// Documentation for something else."), first);
+        Assertions.assertTrue(first.contains("/// Execute."), first);
+        Assertions.assertFalse(first.contains("/// Documentation for something else.\n/// Execute."), first);
+        Assertions.assertEquals(first, second);
+    }
+
+    @Test
     void preservesMarkdownStructuresAndAllBlockTagsWhenCompleting() {
         final var config = markdownConfiguration();
         final var source = """
