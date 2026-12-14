@@ -65,15 +65,6 @@ class JautodocMojoTest {
     }
 
     /**
-     * Configured mojo processes sources from pom-based configuration.
-     *
-     * @param mojo
-     *            the mojo
-     *
-     * @throws Exception
-     *             the exception
-     */
-    /**
      * Resolves classpath scopes, transitive artifacts, and Maven source roots for constructors.
      *
      * @param mojo
