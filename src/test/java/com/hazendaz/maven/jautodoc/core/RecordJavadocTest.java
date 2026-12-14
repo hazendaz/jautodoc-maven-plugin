@@ -14,8 +14,20 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * The Class RecordJavadocTest.
+ */
 class RecordJavadocTest {
 
+    /**
+     * Instantiates a new record javadoc test.
+     */
+    RecordJavadocTest() {
+    }
+
+    /**
+     * Documents private nested public and empty records.
+     */
     @Test
     void documentsPrivateNestedPublicAndEmptyRecords() {
         final var source = """
@@ -59,6 +71,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Completes and orders generic annotated multiline components.
+     */
     @Test
     void completesAndOrdersGenericAnnotatedMultilineComponents() {
         final var source = """
@@ -91,6 +106,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Preserves already documented components.
+     */
     @Test
     void preservesAlreadyDocumentedComponents() {
         final var source = """
@@ -105,6 +123,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, source);
     }
 
+    /**
+     * Respects type visibility modes and markdown.
+     */
     @Test
     void respectsTypeVisibilityModesAndMarkdown() {
         final var source = """
@@ -139,6 +160,9 @@ class RecordJavadocTest {
         assertIdempotent(config, markdown, expected);
     }
 
+    /**
+     * Does not generate redundant canonical constructor or accessor comments.
+     */
     @Test
     void doesNotGenerateRedundantCanonicalConstructorOrAccessorComments() {
         final var source = """
@@ -186,6 +210,9 @@ class RecordJavadocTest {
         assertIdempotent(config, source, expected);
     }
 
+    /**
+     * Distinguishes annotated canonical and non canonical constructors.
+     */
     @Test
     void distinguishesAnnotatedCanonicalAndNonCanonicalConstructors() {
         final var source = """
@@ -217,6 +244,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Replace mode replaces record documentation.
+     */
     @Test
     void replaceModeReplacesRecordDocumentation() {
         final var config = new JautodocConfiguration();
@@ -236,6 +266,9 @@ class RecordJavadocTest {
         assertIdempotent(config, source, expected);
     }
 
+    /**
+     * Ignores type use annotations in canonical constructor signature.
+     */
     @Test
     void ignoresTypeUseAnnotationsInCanonicalConstructorSignature() {
         final var source = """
@@ -256,6 +289,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Canonical constructor matches qualified java lang type.
+     */
     @Test
     void canonicalConstructorMatchesQualifiedJavaLangType() {
         final var source = """
@@ -276,6 +312,9 @@ class RecordJavadocTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Recognizes imported and qualified canonical types.
+     */
     @Test
     void recognizesImportedAndQualifiedCanonicalTypes() {
         for (final var source : new String[] {
@@ -301,6 +340,9 @@ class RecordJavadocTest {
         }
     }
 
+    /**
+     * Distinguishes types with same simple name and ambiguous imports.
+     */
     @Test
     void distinguishesTypesWithSameSimpleNameAndAmbiguousImports() {
         for (final var source : new String[] {
@@ -326,6 +368,15 @@ class RecordJavadocTest {
         }
     }
 
+    /**
+     * Resolves sibling sources and package shadowing.
+     *
+     * @param directory
+     *            the directory
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void resolvesSiblingSourcesAndPackageShadowing(@TempDir final Path directory) throws Exception {
         final var packageDir = Files.createDirectories(directory.resolve("example"));
@@ -350,12 +401,28 @@ class RecordJavadocTest {
         Assertions.assertEquals(0, engine.process(List.of(file)).getModifiedCount());
     }
 
+    /**
+     * Assert canonical constructor.
+     *
+     * @param source
+     *            the source
+     */
     private static void assertCanonicalConstructor(final String source) {
         final var config = new JautodocConfiguration();
         config.setCommentTypes(false);
         assertIdempotent(config, source, source);
     }
 
+    /**
+     * Assert idempotent.
+     *
+     * @param config
+     *            the config
+     * @param source
+     *            the source
+     * @param expected
+     *            the expected
+     */
     private static void assertIdempotent(final JautodocConfiguration config, final String source,
             final String expected) {
         final var engine = new StandaloneJautodocEngine(config);

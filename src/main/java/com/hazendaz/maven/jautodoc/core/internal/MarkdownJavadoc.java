@@ -811,18 +811,70 @@ final class MarkdownJavadoc {
         return new PreviousLine(start + 1, end + 1);
     }
 
+    /**
+     * The Record Line.
+     *
+     * @param start
+     *            the start
+     * @param end
+     *            the end
+     * @param text
+     *            the text
+     */
     private record Line(int start, int end, String text) {
     }
 
+    /**
+     * The Record PreviousLine.
+     *
+     * @param start
+     *            the start
+     * @param end
+     *            the end
+     */
     private record PreviousLine(int start, int end) {
     }
 
+    /**
+     * The Record Tag.
+     *
+     * @param name
+     *            the name
+     * @param argument
+     *            the argument
+     */
     private record Tag(String name, String argument) {
     }
 
+    /**
+     * The Record Fence.
+     *
+     * @param character
+     *            the character
+     * @param length
+     *            the length
+     */
     private record Fence(char character, int length) {
     }
 
+    /**
+     * The Record Parsed.
+     *
+     * @param params
+     *            the params
+     * @param throwsTags
+     *            the throws tags
+     * @param hasReturn
+     *            the has return
+     * @param hasDescription
+     *            the has description
+     * @param firstTagOffset
+     *            the first tag offset
+     * @param openFenceOffset
+     *            the open fence offset
+     * @param tagOffsets
+     *            the tag offsets
+     */
     private record Parsed(Set<String> params, Set<String> throwsTags, boolean hasReturn, boolean hasDescription,
             int firstTagOffset, int openFenceOffset, List<Integer> tagOffsets) {
     }

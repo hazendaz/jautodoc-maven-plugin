@@ -166,6 +166,16 @@ final class BlockTagOrdering {
         return index;
     }
 
+    /**
+     * The Record Entry.
+     *
+     * @param name
+     *            the name
+     * @param argument
+     *            the argument
+     * @param text
+     *            the text
+     */
     private record Entry(String name, String argument, String text) {
     }
 }
