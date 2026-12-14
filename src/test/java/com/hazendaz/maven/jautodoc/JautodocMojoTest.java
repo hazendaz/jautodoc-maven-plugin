@@ -6,6 +6,7 @@
  */
 package com.hazendaz.maven.jautodoc;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +18,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
+
+import javax.tools.ToolProvider;
 
 import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
@@ -67,6 +72,15 @@ class JautodocMojoTest {
      *
      * @throws Exception
      *             the exception
+     */
+    /**
+     * Resolves classpath scopes, transitive artifacts, and Maven source roots for constructors.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             if setup or execution fails
      */
     @Test
     @InjectMojo(goal = "jautodoc", pom = "src/test/resources/mojo/jautodoc/pom.xml")
@@ -899,6 +913,130 @@ class JautodocMojoTest {
         Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
         mojo.execute();
         Assertions.assertEquals(result, Files.readString(file));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void moduleUsesCompileClasspathAndMainSourcesForTestFiles(final JautodocMojo mojo) throws Exception {
+        final var mainRoot = Files.createDirectories(this.tempDir.resolve("src/main/java/example"));
+        final var testRoot = Files.createDirectories(this.tempDir.resolve("src/test/java/example"));
+        final var main = mainRoot.resolve("Base.java");
+        final var test = testRoot.resolve("Derived.java");
+        Files.writeString(main, "package example; public class Base extends external.TransitiveBase {}\n");
+        Files.writeString(test, "package example; public class Derived extends Base {}\n");
+
+        final var transitiveJar = this.makeExternalJar("TransitiveBase", "public TransitiveBase() {}");
+        final var providedJar = this.makeExternalJar("ProvidedBase", "protected ProvidedBase() {}");
+        final var systemJar = this.makeExternalJar("SystemBase", "public SystemBase() {}");
+        final var runtimeJar = this.makeExternalJar("RuntimeBase", "public RuntimeBase() {}");
+        final var dependencySource = mainRoot.resolve("Dependencies.java");
+        Files.writeString(dependencySource, """
+                package example;
+                class Transitive extends external.TransitiveBase {}
+                class Provided extends external.ProvidedBase {}
+                class SystemScoped extends external.SystemBase {}
+                class RuntimeScoped extends external.RuntimeBase {}
+                """);
+
+        final var project = new MavenProject();
+        final var build = new Build();
+        build.setOutputDirectory(this.tempDir.resolve("target/classes").toString());
+        project.setBuild(build);
+        project.addCompileSourceRoot(mainRoot.getParent().toString());
+        project.addTestCompileSourceRoot(testRoot.getParent().toString());
+        final var transitive = JautodocMojoTest.artifact("transitive", Artifact.SCOPE_COMPILE, transitiveJar);
+        transitive.setDependencyTrail(
+                List.of("test:project:jar:1", "test:direct:jar:1:compile", "test:transitive:jar:1:compile"));
+        project.setArtifacts(
+                Set.of(transitive, JautodocMojoTest.artifact("provided", Artifact.SCOPE_PROVIDED, providedJar),
+                        JautodocMojoTest.artifact("system", Artifact.SCOPE_SYSTEM, systemJar),
+                        JautodocMojoTest.artifact("runtime", Artifact.SCOPE_RUNTIME, runtimeJar)));
+        final var classpath = project.getCompileClasspathElements();
+        Assertions.assertTrue(
+                classpath.containsAll(List.of(transitiveJar.toString(), providedJar.toString(), systemJar.toString())));
+        Assertions.assertFalse(classpath.contains(runtimeJar.toString()));
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
+
+        mojo.execute();
+
+        final var result = Files.readString(dependencySource);
+        Assertions.assertTrue(result.contains("Transitive()"), result);
+        Assertions.assertTrue(result.contains("Provided()"), result);
+        Assertions.assertTrue(result.contains("SystemScoped()"), result);
+        Assertions.assertFalse(result.contains("RuntimeScoped()"), result);
+        Assertions.assertTrue(Files.readString(test).contains("Derived()"), Files.readString(test));
+        Mockito.verify(log).warn(Mockito.contains("superclass external.RuntimeBase cannot be resolved"));
+    }
+
+    /**
+     * Avoids processing child module files with an unrelated parent classpath.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             if setup or execution fails
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void parentDoesNotProcessChildModulesWithParentClasspath(final JautodocMojo mojo) throws Exception {
+        final var module = Files.createDirectories(this.tempDir.resolve("child"));
+        final var source = module.resolve("Child.java");
+        final var original = "class Child extends external.ChildBase {}\n";
+        Files.writeString(source, original);
+        final var jar = this.makeExternalJar("ChildBase", "public ChildBase() {}");
+        final var parent = new MavenProject();
+        parent.getModel().addModule("child");
+        final var parentBuild = new Build();
+        parentBuild.setOutputDirectory(this.tempDir.resolve("target/classes").toString());
+        parent.setBuild(parentBuild);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
+        JautodocMojoTest.setField(mojo, "project", parent);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertEquals(original, Files.readString(source));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
+
+        final var child = new MavenProject();
+        final var childBuild = new Build();
+        childBuild.setOutputDirectory(module.resolve("target/classes").toString());
+        child.setBuild(childBuild);
+        child.setArtifacts(Set.of(JautodocMojoTest.artifact("child", Artifact.SCOPE_COMPILE, jar)));
+        JautodocMojoTest.setField(mojo, "project", child);
+        JautodocMojoTest.setField(mojo, "basedir", module.toFile());
+        mojo.execute();
+        Assertions.assertTrue(Files.readString(source).contains("Child()"), Files.readString(source));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
+    }
+
+    private Path makeExternalJar(final String name, final String constructor) throws IOException {
+        final var directory = Files.createDirectories(this.tempDir.resolve("jars/" + name));
+        final var source = directory.resolve(name + ".java");
+        Files.writeString(source, "package external; public class " + name + " { " + constructor + " }\n");
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                directory.toString(), source.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+        final var jar = directory.resolve(name + ".jar");
+        try (var output = new JarOutputStream(Files.newOutputStream(jar))) {
+            output.putNextEntry(new JarEntry("external/" + name + ".class"));
+            Files.copy(directory.resolve("external/" + name + ".class"), output);
+            output.closeEntry();
+        }
+        return jar;
+    }
+
+    private static Artifact artifact(final String name, final String scope, final Path jar) {
+        final var handler = new DefaultArtifactHandler("jar");
+        handler.setAddedToClasspath(true);
+        final var artifact = new DefaultArtifact("test", name, "1", scope, "jar", null, handler);
+        artifact.setFile(jar.toFile());
+        return artifact;
     }
 
     /**
