@@ -29,6 +29,7 @@ import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
 import org.eclipse.jdt.core.dom.AnnotationTypeMemberDeclaration;
+import org.eclipse.jdt.core.dom.ArrayType;
 import org.eclipse.jdt.core.dom.BodyDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
@@ -43,6 +44,7 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
+import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.TagElement;
@@ -210,6 +212,8 @@ public final class JavaSourceProcessor {
         var documented = sb.toString();
         if (this.config.getMode() == JautodocMode.COMPLETE) {
             parser.setSource(documented.toCharArray());
+            // createAST resets the parser's compiler options.
+            parser.setCompilerOptions(options);
             final var completedUnit = (CompilationUnit) parser.createAST(null);
             final List<JavadocEdit> orderingEdits = new ArrayList<>();
             completedUnit.accept(new JavadocVisitor(documented, this.config, this.generator, Map.of(), orderingEdits,
@@ -723,6 +727,17 @@ public final class JavaSourceProcessor {
         }
 
         @Override
+        public boolean visit(final RecordDeclaration node) {
+            if (this.config.isCommentTypes() && this.shouldCommentByVisibility(node.getModifiers())) {
+                final var name = node.getName().getIdentifier();
+                final var tags = this.buildTypeParameterTags(node.typeParameters());
+                this.addParameterTags(tags, node.recordComponents());
+                this.addJavadocEdit(node, "The Record " + name + ".", tags);
+            }
+            return true;
+        }
+
+        @Override
         public boolean visit(final AnnotationTypeDeclaration node) {
             if (this.config.isCommentTypes() && this.shouldCommentByVisibility(node.getModifiers())) {
                 final var name = node.getName().getIdentifier();
@@ -790,7 +805,7 @@ public final class JavaSourceProcessor {
         @Override
         public boolean visit(final MethodDeclaration node) {
             // Skip methods that override/implement a parent or interface method
-            if (!this.config.isCommentMethods()
+            if (this.isRecordComponentMember(node) || !this.config.isCommentMethods()
                     || !this.shouldCommentByVisibility(node.getModifiers())
                             && !this.generatedConstructorOffsets.contains(node.getStartPosition())
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
@@ -821,6 +836,116 @@ public final class JavaSourceProcessor {
 
             this.addJavadocEdit(node, desc, tags);
             return true;
+        }
+
+        /**
+         * Identifies explicit members whose record component documentation is supplied by the record.
+         *
+         * @param node
+         *            the method or constructor
+         *
+         * @return whether the member is an accessor or canonical constructor
+         */
+        private boolean isRecordComponentMember(final MethodDeclaration node) {
+            if (!(node.getParent() instanceof final RecordDeclaration record)) {
+                return false;
+            }
+            if (!node.isConstructor()) {
+                if (node.parameters().isEmpty()) {
+                    for (final Object item : record.recordComponents()) {
+                        final var component = (SingleVariableDeclaration) item;
+                        if (component.getName().getIdentifier().equals(node.getName().getIdentifier())) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+            if (node.isCompactConstructor()) {
+                return true;
+            }
+            if (node.parameters().size() != record.recordComponents().size()) {
+                return false;
+            }
+            for (var i = 0; i < node.parameters().size(); i++) {
+                final var parameter = (SingleVariableDeclaration) node.parameters().get(i);
+                final var component = (SingleVariableDeclaration) record.recordComponents().get(i);
+                if (!parameter.getName().getIdentifier().equals(component.getName().getIdentifier())
+                        || !this.sameRecordComponentType(parameter, component)
+                        || parameter.isVarargs() != component.isVarargs()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
+         * Compares parameter types independently of type annotations and array dimension placement.
+         *
+         * @param parameter
+         *            the constructor parameter
+         * @param component
+         *            the record component
+         *
+         * @return whether the types match
+         */
+        private boolean sameRecordComponentType(final SingleVariableDeclaration parameter,
+                final SingleVariableDeclaration component) {
+            final var parameterType = parameter.getType();
+            final var componentType = component.getType();
+            final var parameterDimensions = parameter.extraDimensions().size()
+                    + (parameterType instanceof ArrayType array ? array.getDimensions() : 0);
+            final var componentDimensions = component.extraDimensions().size()
+                    + (componentType instanceof ArrayType array ? array.getDimensions() : 0);
+            if (parameterDimensions != componentDimensions) {
+                return false;
+            }
+            final var parameterElement = parameterType instanceof ArrayType array ? array.getElementType()
+                    : parameterType;
+            final var componentElement = componentType instanceof ArrayType array ? array.getElementType()
+                    : componentType;
+            return this.normalizeRecordComponentType(parameterElement)
+                    .equals(this.normalizeRecordComponentType(componentElement));
+        }
+
+        /**
+         * Normalizes a record component type for canonical-constructor signature comparison.
+         *
+         * @param type
+         *            the original type
+         *
+         * @return the normalized type name
+         */
+        private String normalizeRecordComponentType(final Type type) {
+            var normalized = this.withoutTypeAnnotations(type).toString().replaceAll("\\s", "");
+            normalized = normalized.replaceAll("(?<![\\w.])java\\.lang\\.", "");
+            normalized = normalized.replaceAll("(?<![\\w.])java\\.util\\.", "");
+            return normalized;
+        }
+
+        /**
+         * Copies a type without annotations so that annotations do not affect signature matching.
+         *
+         * @param type
+         *            the original type
+         *
+         * @return the copied type
+         */
+        private Type withoutTypeAnnotations(final Type type) {
+            final var copy = (Type) ASTNode.copySubtree(type.getAST(), type);
+            final List<ASTNode> annotations = new ArrayList<>();
+            copy.accept(new ASTVisitor() {
+                @Override
+                public boolean preVisit2(final ASTNode node) {
+                    if (node instanceof Annotation) {
+                        annotations.add(node);
+                        return false;
+                    }
+                    return true;
+                }
+            });
+            annotations.forEach(ASTNode::delete);
+            return copy;
         }
 
         // -------------------------------------------------------------------------
@@ -975,12 +1100,7 @@ public final class JavaSourceProcessor {
         private List<String> buildMethodTags(final MethodDeclaration node, final boolean isGetter) {
             final List<String> tags = this.buildTypeParameterTags(node.typeParameters());
 
-            // @param
-            for (final Object obj : node.parameters()) {
-                final var param = (SingleVariableDeclaration) obj;
-                final var pName = param.getName().getIdentifier();
-                tags.add("@param " + pName + " " + this.generator.generateParamComment(pName));
-            }
+            this.addParameterTags(tags, node.parameters());
 
             // @return (non-void, non-constructor)
             if (!node.isConstructor() && node.getReturnType2() != null) {
@@ -1009,6 +1129,22 @@ public final class JavaSourceProcessor {
             }
 
             return tags;
+        }
+
+        /**
+         * Adds tags for method parameters or record components.
+         *
+         * @param tags
+         *            the tags to append to
+         * @param parameters
+         *            the parameter declarations
+         */
+        private void addParameterTags(final List<String> tags, final List<?> parameters) {
+            for (final Object obj : parameters) {
+                final var param = (SingleVariableDeclaration) obj;
+                final var name = param.getName().getIdentifier();
+                tags.add("@param " + name + " " + this.generator.generateParamComment(name));
+            }
         }
 
         /**
