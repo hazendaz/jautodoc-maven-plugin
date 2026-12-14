@@ -35,6 +35,7 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.EnumConstantDeclaration;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.Initializer;
 import org.eclipse.jdt.core.dom.Javadoc;
@@ -46,6 +47,7 @@ import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.TagElement;
 import org.eclipse.jdt.core.dom.TextElement;
@@ -193,7 +195,30 @@ public final class JavaSourceProcessor {
         new SourceFormatting(this.config).configure(options);
         parser.setCompilerOptions(options);
 
-        final var cu = (CompilationUnit) parser.createAST(null);
+        var cu = (CompilationUnit) parser.createAST(null);
+        final var hasRecordConstructor = new boolean[1];
+        cu.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(final MethodDeclaration node) {
+                if (node.isConstructor() && node.getParent() instanceof RecordDeclaration) {
+                    hasRecordConstructor[0] = true;
+                }
+                return true;
+            }
+        });
+        if (hasRecordConstructor[0] && this.config.isCommentMethods()) {
+            final var root = JavaSourceProcessor.sourceRoot(cu, file);
+            final var unitName = root == null ? "Source.java"
+                    : root.relativize(file.toAbsolutePath().normalize()).toString();
+            parser.setSource(source.toCharArray());
+            parser.setUnitName(unitName);
+            parser.setEnvironment(this.classpath.toArray(new String[0]),
+                    root == null ? null : new String[] { root.toString() },
+                    root == null ? null : new String[] { StandardCharsets.UTF_8.name() }, true);
+            parser.setResolveBindings(true);
+            parser.setCompilerOptions(options);
+            cu = (CompilationUnit) parser.createAST(null);
+        }
 
         // Pre-build field-name → existing-Javadoc-text map for getterSetterFromField feature
         final var fieldJavadocMap = this.buildFieldJavadocMap(cu, source);
@@ -805,7 +830,7 @@ public final class JavaSourceProcessor {
         @Override
         public boolean visit(final MethodDeclaration node) {
             // Skip methods that override/implement a parent or interface method
-            if (this.isRecordComponentMember(node) || !this.config.isCommentMethods()
+            if (!this.config.isCommentMethods() || this.isRecordComponentMember(node)
                     || !this.shouldCommentByVisibility(node.getModifiers())
                             && !this.generatedConstructorOffsets.contains(node.getStartPosition())
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
@@ -904,23 +929,171 @@ public final class JavaSourceProcessor {
                     : parameterType;
             final var componentElement = componentType instanceof ArrayType array ? array.getElementType()
                     : componentType;
-            return this.normalizeRecordComponentType(parameterElement)
-                    .equals(this.normalizeRecordComponentType(componentElement));
+            final var parameterBinding = parameterElement.resolveBinding();
+            final var componentBinding = componentElement.resolveBinding();
+            final var parameterResolved = JavadocVisitor.isReliableTypeBinding(parameterBinding);
+            final var componentResolved = JavadocVisitor.isReliableTypeBinding(componentBinding);
+            if (parameterResolved && componentResolved) {
+                return parameterBinding.isEqualTo(componentBinding);
+            }
+            if (parameterResolved != componentResolved) {
+                return false;
+            }
+            return this.sameUnresolvedType(parameterElement, componentElement);
         }
 
         /**
-         * Normalizes a record component type for canonical-constructor signature comparison.
+         * Checks a type binding and its arguments for unresolved types.
+         *
+         * @param binding
+         *            the type binding
+         *
+         * @return whether the binding can be compared reliably
+         */
+        private static boolean isReliableTypeBinding(final ITypeBinding binding) {
+            if (binding == null || binding.isRecovered()) {
+                return false;
+            }
+            if (binding.isArray()) {
+                return JavadocVisitor.isReliableTypeBinding(binding.getElementType());
+            }
+            for (final var argument : binding.getTypeArguments()) {
+                if (!JavadocVisitor.isReliableTypeBinding(argument)) {
+                    return false;
+                }
+            }
+            return !binding.isWildcardType() || binding.getBound() == null
+                    || JavadocVisitor.isReliableTypeBinding(binding.getBound());
+        }
+
+        /**
+         * Compares unresolved type syntax, resolving differing names using the compilation unit's imports.
+         *
+         * @param left
+         *            one type
+         * @param right
+         *            the other type
+         *
+         * @return whether the types can be shown to match
+         */
+        private boolean sameUnresolvedType(final Type left, final Type right) {
+            final var pattern = java.util.regex.Pattern
+                    .compile("\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*"
+                            + "(?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*)*");
+            final var leftText = this.withoutTypeAnnotations(left).toString();
+            final var rightText = this.withoutTypeAnnotations(right).toString();
+            final var leftNames = pattern.matcher(leftText);
+            final var rightNames = pattern.matcher(rightText);
+            final var leftBindings = JavadocVisitor.resolvedTypeNames(left);
+            final var rightBindings = JavadocVisitor.resolvedTypeNames(right);
+            var leftEnd = 0;
+            var rightEnd = 0;
+            final var unit = (CompilationUnit) left.getRoot();
+            while (leftNames.find()) {
+                if (!rightNames.find()
+                        || !leftText.substring(leftEnd, leftNames.start()).replaceAll("\\s", "")
+                                .equals(rightText.substring(rightEnd, rightNames.start()).replaceAll("\\s", ""))
+                        || !this.sameTypeName(leftNames.group(), rightNames.group(), unit, leftBindings,
+                                rightBindings)) {
+                    return false;
+                }
+                leftEnd = leftNames.end();
+                rightEnd = rightNames.end();
+            }
+            return !rightNames.find() && leftText.substring(leftEnd).replaceAll("\\s", "")
+                    .equals(rightText.substring(rightEnd).replaceAll("\\s", ""));
+        }
+
+        /**
+         * Collects resolved names even when an enclosing generic type is unresolved.
          *
          * @param type
-         *            the original type
+         *            the type to inspect
          *
-         * @return the normalized type name
+         * @return the resolved type names
          */
-        private String normalizeRecordComponentType(final Type type) {
-            var normalized = this.withoutTypeAnnotations(type).toString().replaceAll("\\s", "");
-            normalized = normalized.replaceAll("(?<![\\w.])java\\.lang\\.", "");
-            normalized = normalized.replaceAll("(?<![\\w.])java\\.util\\.", "");
-            return normalized;
+        private static Map<String, ITypeBinding> resolvedTypeNames(final Type type) {
+            final Map<String, ITypeBinding> names = new HashMap<>();
+            type.accept(new ASTVisitor() {
+                @Override
+                public boolean visit(final SimpleType node) {
+                    final var binding = node.resolveBinding();
+                    if (JavadocVisitor.isReliableTypeBinding(binding)) {
+                        names.put(node.getName().getFullyQualifiedName(), binding.getTypeDeclaration());
+                    }
+                    return true;
+                }
+            });
+            return names;
+        }
+
+        /**
+         * Matches a simple or nested type name against an explicitly qualified spelling.
+         *
+         * @param left
+         *            one name
+         * @param right
+         *            the other name
+         * @param unit
+         *            the compilation unit
+         * @param leftBindings
+         *            resolved names in the first type
+         * @param rightBindings
+         *            resolved names in the second type
+         *
+         * @return whether the names can be shown to match
+         */
+        private boolean sameTypeName(final String left, final String right, final CompilationUnit unit,
+                final Map<String, ITypeBinding> leftBindings, final Map<String, ITypeBinding> rightBindings) {
+            final var leftBinding = leftBindings.get(left);
+            final var rightBinding = rightBindings.get(right);
+            if (leftBinding != null || rightBinding != null) {
+                return leftBinding != null && rightBinding != null && leftBinding.isEqualTo(rightBinding);
+            }
+            return left.equals(right) || this.matchesQualifiedName(left, right, unit)
+                    || this.matchesQualifiedName(right, left, unit);
+        }
+
+        /**
+         * Resolves a shorter name against imports without conflating different qualified names.
+         *
+         * @param shortName
+         *            the shorter name
+         * @param qualifiedName
+         *            the qualified name
+         * @param unit
+         *            the compilation unit
+         *
+         * @return whether the import context identifies the same name
+         */
+        private boolean matchesQualifiedName(final String shortName, final String qualifiedName,
+                final CompilationUnit unit) {
+            if (!qualifiedName.endsWith("." + shortName)) {
+                return false;
+            }
+            final var dot = shortName.indexOf('.');
+            final var first = dot < 0 ? shortName : shortName.substring(0, dot);
+            final var suffix = dot < 0 ? "" : shortName.substring(dot);
+            final List<String> wildcards = new ArrayList<>();
+            for (final Object item : unit.imports()) {
+                final var declaration = (ImportDeclaration) item;
+                final var imported = declaration.getName().getFullyQualifiedName();
+                if (declaration.isOnDemand()) {
+                    wildcards.add(imported);
+                } else if (imported.endsWith("." + first)) {
+                    return (imported + suffix).equals(qualifiedName);
+                }
+            }
+            final var packageName = unit.getPackage() == null ? ""
+                    : unit.getPackage().getName().getFullyQualifiedName();
+            if (!packageName.isEmpty() && (packageName + "." + shortName).equals(qualifiedName)) {
+                return true;
+            }
+            if (!wildcards.isEmpty()) {
+                // An unresolved on-demand import may conflict with a same-package or java.lang type.
+                return false;
+            }
+            return packageName.isEmpty() && ("java.lang." + shortName).equals(qualifiedName);
         }
 
         /**

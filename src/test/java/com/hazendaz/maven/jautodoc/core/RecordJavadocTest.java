@@ -6,8 +6,13 @@
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class RecordJavadocTest {
 
@@ -269,6 +274,86 @@ class RecordJavadocTest {
                 }
                 """;
         assertIdempotent(new JautodocConfiguration(), source, expected);
+    }
+
+    @Test
+    void recognizesImportedAndQualifiedCanonicalTypes() {
+        for (final var source : new String[] {
+                "import java.time.LocalDate; record Entry(LocalDate value) { Entry(java.time.LocalDate value) {} }",
+                "import java.time.LocalDate; record Entry(java.time.LocalDate value) { Entry(LocalDate value) {} }",
+                "import java.util.List; record Entry(List<String> value) "
+                        + "{ Entry(java.util.List<java.lang.String> value) {} }",
+                "import java.time.*; record Entry(LocalDate value) { Entry(java.time.LocalDate value) {} }",
+                "import java.util.Map; record Entry(Map.Entry<String, Integer>[] value) "
+                        + "{ Entry(java.util.Map.Entry<java.lang.String, java.lang.Integer> value[]) {} }",
+                "import java.util.Map.Entry; record R(Entry<String, Integer> value) "
+                        + "{ R(java.util.Map.Entry<String, Integer> value) {} }",
+                "record Entry(int[] value) { Entry(int value[]) {} }", "record Entry(String value) { Entry {} }",
+                "import missing.pkg.Value; record Entry(Value value) { Entry(missing.pkg.Value value) {} }",
+                "import missing.pkg.Outer; record Entry(Outer.Inner value) "
+                        + "{ Entry(missing.pkg.Outer.Inner value) {} }",
+                "package missing.pkg; record Entry(Value value) { Entry(missing.pkg.Value value) {} }",
+                "import missing.pkg.Box; import missing.pkg.Value; record Entry(Box<Value> value) "
+                        + "{ Entry(missing.pkg.Box<missing.pkg.Value> value) {} }",
+                "package example; import missing.pkg.Box; record Entry(Box<String> value) "
+                        + "{ Entry(missing.pkg.Box<java.lang.String> value) {} }" }) {
+            assertCanonicalConstructor(source);
+        }
+    }
+
+    @Test
+    void distinguishesTypesWithSameSimpleNameAndAmbiguousImports() {
+        for (final var source : new String[] {
+                "import java.util.Date; record Entry(Date value) { Entry(java.sql.Date value) {} }",
+                "import java.sql.Date; record Entry(java.util.Date value) { Entry(Date value) {} }",
+                "record Entry(java.sql.Date value) { Entry(java.util.Date value) {} }",
+                "import missing.one.Value; record Entry(Value value) { Entry(missing.two.Value value) {} }",
+                "import missing.one.*; import missing.two.*; record Entry(Value value) "
+                        + "{ Entry(missing.one.Value value) {} }",
+                "import missing.one.*; record Entry(Value value) { Entry(missing.one.Value value) {} }",
+                "import missing.one.Box; record Entry(Box<missing.one.Value> value) "
+                        + "{ Entry(missing.one.Box<missing.two.Value> value) {} }",
+                "import missing.Box; record Entry<T>(Box<T> value) { <T> Entry(Box<T> value) {} }",
+                "import missing.pkg.*; record Entry(String value) { Entry(missing.pkg.String value) {} }",
+                "import missing.pkg.*; record Entry(missing.pkg.String value) { Entry(String value) {} }",
+                "record Entry(int[] value) { Entry(long[] value) {} }" }) {
+            final var config = new JautodocConfiguration();
+            config.setCommentTypes(false);
+            final var engine = new StandaloneJautodocEngine(config);
+            final var output = engine.processSource(source);
+            Assertions.assertTrue(output.contains("Instantiates a new entry."), output);
+            Assertions.assertEquals(output, engine.processSource(output));
+        }
+    }
+
+    @Test
+    void resolvesSiblingSourcesAndPackageShadowing(@TempDir final Path directory) throws Exception {
+        final var packageDir = Files.createDirectories(directory.resolve("example"));
+        final var otherDir = Files.createDirectories(directory.resolve("other"));
+        Files.writeString(packageDir.resolve("Value.java"), "package example; public class Value {}");
+        Files.writeString(otherDir.resolve("Value.java"), "package other; public class Value {}");
+        final var file = packageDir.resolve("Entry.java");
+        final var source = """
+                package example;
+                import other.*;
+                record Entry(Value value) {
+                    Entry(other.Value value) { this(null); }
+                }
+                """;
+        Files.writeString(file, source);
+        final var config = new JautodocConfiguration();
+        config.setCommentTypes(false);
+        final var engine = new StandaloneJautodocEngine(config);
+        final var first = engine.process(List.of(file));
+        Assertions.assertEquals(0, first.getFailCount());
+        Assertions.assertTrue(Files.readString(file).contains("Instantiates a new entry."));
+        Assertions.assertEquals(0, engine.process(List.of(file)).getModifiedCount());
+    }
+
+    private static void assertCanonicalConstructor(final String source) {
+        final var config = new JautodocConfiguration();
+        config.setCommentTypes(false);
+        assertIdempotent(config, source, source);
     }
 
     private static void assertIdempotent(final JautodocConfiguration config, final String source,
