@@ -29,6 +29,7 @@ public final class WarningLoggingProbe {
      *            the handler to exercise
      */
     public static void main(final String[] args) {
+        ProbeLogging.verify("failure".equals(args[0]));
         final var config = new JautodocConfiguration();
         config.setGenerateImplicitConstructors(true);
         final var source = """

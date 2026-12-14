@@ -251,6 +251,9 @@ configuration errors.
 | `replace` | Replace existing Javadocs with generated descriptions and tags. If `<createDummyComment>false</createDummyComment>` suppresses the description and a method has no tags to write, no new Javadoc is produced. |
 
 In all modes, generation remains subject to visibility, type/field/method switches, and the getter/setter filters.
+In `complete` mode, block tags are ordered with type parameters and then value parameters in declaration order,
+followed by return, exception, see, since, deprecated, and other tags. Existing tag text, including custom tags and
+continuation lines, is retained. The same ordering applies to traditional and Markdown comments.
 
 ### Documentation format
 
@@ -354,8 +357,10 @@ an inaccessible constructor), are skipped with distinct warnings.
 
 The Mojo scans the base directory for `**/*.java`, including Java files outside Maven’s standard source directories.
 Plexus `DirectoryScanner` default excludes apply, case matching is disabled, and symbolic links are not followed.
-Read-only files are counted as skipped. Unchanged files are not rewritten. A file-processing error is logged and
-included in the end-of-run failure count; scanner-excluded files do not appear in the summary.
+Read-only files are counted as skipped. Unchanged files are not rewritten. File-processing failures are counted and
+reported without stopping subsequent files. Expected filesystem failures are logged concisely, with stack traces
+available at debug level; unexpected failures include diagnostic stack traces. Scanner-excluded files do not appear in
+the summary.
 
 ## Development
 

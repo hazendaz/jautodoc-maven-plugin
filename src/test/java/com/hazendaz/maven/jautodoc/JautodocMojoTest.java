@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
@@ -111,6 +112,60 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 1 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
         Assertions.assertTrue(messages.get(1)
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void reportsDisappearingSourceInSummary(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Disappearing.java");
+        Files.writeString(file, "public class Disappearing {}\n");
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
+        try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
+            files.when(() -> Files.readString(file, StandardCharsets.UTF_8))
+                    .thenThrow(new NoSuchFileException(file.toString()));
+            mojo.execute();
+        }
+        final var messages = JautodocMojoTest.infoMessages(log);
+        Assertions.assertEquals(1, messages.size());
+        Assertions.assertTrue(messages.get(0)
+                .matches("Formatting: 1 file processed, 0 modified, 1 failed, 0 read-only skipped \\(\\d+s\\)"));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.anyString(), Mockito.any(Throwable.class));
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void completesTagsInOrderAndDoesNotRewriteOnSecondExecution(final JautodocMojo mojo) throws Exception {
+        final var file = this.tempDir.resolve("Example.java");
+        final var source = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        final var expected = """
+                /** Example. */
+                public class Example {
+                    /**
+                     * Existing description.
+                     * @param <T> the t
+                     * @param value the value
+                     * @return existing result
+                     */
+                    public <T> T process(T value) { return value; }
+                }
+                """;
+        Files.writeString(file, source);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
+        mojo.execute();
+        Assertions.assertEquals(expected, Files.readString(file));
     }
 
     @Test

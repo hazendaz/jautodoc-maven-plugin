@@ -99,13 +99,93 @@ class MarkdownJavadocTest {
                     /// ```java
                     /// @return this is code, not a Javadoc tag
                     /// ```
-                    /// @return the supplied balance
                     /// @param amount the amount
+                    /// @return the supplied balance
                     /// @throws IllegalStateException the illegal state exception
                     int update(int amount) throws IllegalStateException { return amount; }
                 }
                 """;
 
+        final var engine = new StandaloneJautodocEngine(config);
+        Assertions.assertEquals(expected, engine.processSource(source));
+        Assertions.assertEquals(expected, engine.processSource(expected));
+    }
+
+    @Test
+    void ordersMarkdownTagsAndPreservesDescriptionsAndFencedCode() {
+        final var config = markdownConfiguration();
+        final var source = """
+                /// Class.
+                class Example {
+                    /// **Manual** description and [link](https://example.test).
+                    ///
+                    /// ```java
+                    /// @param <T> code, not a tag
+                    /// ```
+                    /// @throws IllegalStateException existing failure
+                    ///   continuation of failure
+                    /// @custom keep custom content
+                    /// @return manual result
+                    /// @param value manual value
+                    <T, R> R convert(T value, R fallback) throws IllegalStateException { return fallback; }
+                }
+                """;
+        final var expected = """
+                /// Class.
+                class Example {
+                    /// **Manual** description and [link](https://example.test).
+                    ///
+                    /// ```java
+                    /// @param <T> code, not a tag
+                    /// ```
+                    /// @param <T> the t
+                    /// @param <R> the r
+                    /// @param value manual value
+                    /// @param fallback the fallback
+                    /// @return manual result
+                    /// @throws IllegalStateException existing failure
+                    ///   continuation of failure
+                    /// @custom keep custom content
+                    <T, R> R convert(T value, R fallback) throws IllegalStateException { return fallback; }
+                }
+                """;
+        final var engine = new StandaloneJautodocEngine(config);
+        for (final var separator : new String[] { "\n", "\r\n", "\r" }) {
+            final var input = source.replace("\n", separator);
+            final var output = expected.replace("\n", separator);
+            Assertions.assertEquals(output, engine.processSource(input));
+            Assertions.assertEquals(output, engine.processSource(output));
+        }
+    }
+
+    @Test
+    void preservesIndentedMarkdownCodeWhilePlacingTags() {
+        final var config = markdownConfiguration();
+        final var source = """
+                /// Class.
+                class Example {
+                    /// Description.
+                    ///
+                    ///     @param value example code
+                    ///     @return example code
+                    ///
+                    /// @return manual result
+                    int read(int value) { return value; }
+                }
+                """;
+        final var expected = """
+                /// Class.
+                class Example {
+                    /// Description.
+                    ///
+                    ///     @param value example code
+                    ///     @return example code
+                    ///
+                    /// @param value the value
+                    /// @return manual result
+                    int read(int value) { return value; }
+                }
+                """;
         final var engine = new StandaloneJautodocEngine(config);
         Assertions.assertEquals(expected, engine.processSource(source));
         Assertions.assertEquals(expected, engine.processSource(expected));

@@ -159,7 +159,6 @@
             <version>${commons-logging.version}</version>
             <scope>provided</scope>
         </dependency>
-
         <!-- Plexus – only plexus-utils is needed for DirectoryScanner -->
         <dependency>
             <groupId>org.codehaus.plexus</groupId>

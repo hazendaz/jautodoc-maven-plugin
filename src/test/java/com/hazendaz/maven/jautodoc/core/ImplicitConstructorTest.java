@@ -224,6 +224,34 @@ class ImplicitConstructorTest {
     }
 
     @Test
+    void ordersMarkdownTagsAndDocumentsGeneratedUtilityConstructorWithPrivateVisibilityDisabled() {
+        final var config = enabled();
+        config.setJavaLanguageLevel(23);
+        config.setUseMarkdown(true);
+        config.setVisibilityPrivate(false);
+        final var engine = new StandaloneJautodocEngine(config);
+        final var source = """
+                /// Utility.
+                public final class Example {
+                    /// Process.
+                    /// @return existing result
+                    public static <T> T process(T value) { return value; }
+                }
+                """;
+        final var result = engine.processSource(source);
+        Assertions.assertTrue(result.contains("""
+                    /// Process.
+                    /// @param <T> the t
+                    /// @param value the value
+                    /// @return existing result
+                    public static <T> T process(T value) { return value; }
+                """), result);
+        Assertions.assertTrue(result.contains("/// Instantiates a new example.\n"), result);
+        Assertions.assertTrue(result.contains("private Example()"), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+    }
+
+    @Test
     void utilityDetectionPreservesSuperclassChecksAndSourceFormatting() {
         for (final var separator : List.of("\n", "\r\n", "\r")) {
             final var config = enabled();
@@ -650,8 +678,9 @@ class ImplicitConstructorTest {
     void defaultStandaloneHandlersLogConstructorWarningsOnce() throws Exception {
         final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         for (final var mode : List.of("engine", "engineWithFailureHandler", "processor", "customHandler")) {
-            final var process = new ProcessBuilder(java, "-cp", System.getProperty("surefire.test.class.path"),
-                    WarningLoggingProbe.class.getName(), mode).start();
+            final var process = new ProcessBuilder(java, "-Dorg.slf4j.simpleLogger.logFile=System.err",
+                    "-Dorg.slf4j.simpleLogger.defaultLogLevel=info", "-cp",
+                    System.getProperty("surefire.test.class.path"), WarningLoggingProbe.class.getName(), mode).start();
             if (!process.waitFor(30, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 Assertions.fail("Warning logging probe timed out for " + mode);
@@ -687,7 +716,8 @@ class ImplicitConstructorTest {
     void defaultStandaloneFailureHandlerLogsException() throws Exception {
         final var missing = this.tempDir.resolve("missing.java");
         final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        final var process = new ProcessBuilder(java, "-cp", System.getProperty("surefire.test.class.path"),
+        final var process = new ProcessBuilder(java, "-Dorg.slf4j.simpleLogger.logFile=System.err",
+                "-Dorg.slf4j.simpleLogger.defaultLogLevel=debug", "-cp", System.getProperty("surefire.test.class.path"),
                 WarningLoggingProbe.class.getName(), "failure", missing.toString()).start();
         if (!process.waitFor(30, TimeUnit.SECONDS)) {
             process.destroyForcibly();
