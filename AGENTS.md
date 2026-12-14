@@ -132,4 +132,4 @@ tests or remove assertions to make a build pass.
 - Do not assume the Maven implementation and Eclipse JAutodoc have identical behavior or claim complete parity.
 - Preserve the Maven plugin’s public configuration contract and consider Maven lifecycle and API compatibility.
 - Keep README and website claims aligned with the implementation and generated plugin descriptor. In particular,
-  document that the Maven Mojo currently lacks a header-text parameter and that `verbose` is exposed but not consumed.
+  document that the Maven Mojo currently lacks a header-text parameter.

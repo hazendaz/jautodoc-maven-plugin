@@ -654,8 +654,12 @@ class MarkdownJavadocTest {
     @Test
     void preservesCrLfAndExistingMarkdownIndentationWhileCompletingTags() {
         final var config = markdownConfiguration();
-        final var source = "class Example {\r\n" + "\t/// @param value supplied value\r\n"
-                + "\tint getValue(int value) { return value; }\r\n" + "}\r\n";
+        final var source = """
+                class Example {
+                \t/// @param value supplied value
+                \tint getValue(int value) { return value; }
+                }
+                """.replace("\n", "\r\n");
         final var output = new StandaloneJautodocEngine(config).processSource(source);
 
         Assertions.assertTrue(output.contains("\t/// Get value.\r\n"), output);

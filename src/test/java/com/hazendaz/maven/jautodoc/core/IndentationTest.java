@@ -77,8 +77,15 @@ class IndentationTest {
      */
     private void checkStyle(final JautodocConfiguration config, final String unit) throws Exception {
         config.setGenerateImplicitConstructors(true);
-        final var source = "public class Example {\n" + "\tint value;\n" + "    void method(int arg) {}\n"
-                + "\tclass Inner {\n" + "\t\tint innerValue;\n" + "\t}\n" + "}\n";
+        final var source = """
+                public class Example {
+                \tint value;
+                    void method(int arg) {}
+                \tclass Inner {
+                \t\tint innerValue;
+                \t}
+                }
+                """;
         final var engine = new StandaloneJautodocEngine(config);
         final var result = engine.processSource(source);
         Assertions.assertTrue(result.contains(unit + "public Example()"), result);
@@ -234,10 +241,25 @@ class IndentationTest {
      */
     @Test
     void initializerLocalClassesPreserveSourceAndGenerateCompilableStableJavadoc() throws Exception {
-        final var source = "/** Outer. */\n" + "class Example {\n" + "\tstatic {\n" + "    if (true) {\n"
-                + "\t\tclass Local {\n" + "      int value;\n" + "\t\t\tvoid run() {}\n" + "      {\n"
-                + "\t\t\t\tclass Nested {\n" + "          int nestedValue;\n" + "\t\t\t\t\tvoid nestedRun() {}\n"
-                + "        }\n" + "      }\n" + "    }\n" + "  }\n" + "\t}\n" + "}\n";
+        final var source = """
+                /** Outer. */
+                class Example {
+                \tstatic {
+                    if (true) {
+                \t\tclass Local {
+                      int value;
+                \t\t\tvoid run() {}
+                      {
+                \t\t\t\tclass Nested {
+                          int nestedValue;
+                \t\t\t\t\tvoid nestedRun() {}
+                        }
+                      }
+                    }
+                  }
+                \t}
+                }
+                """;
         for (final var style : new String[] { "spaces", "tabs" }) {
             final var config = new JautodocConfiguration();
             config.setIndentation(style);
