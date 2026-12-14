@@ -808,10 +808,10 @@ public class StandaloneJautodocEngineTest {
 
     private String failureLog(final String mode, final boolean debug, final Path file) throws Exception {
         final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        final var process = new ProcessBuilder(java,
+        final var process = new ProcessBuilder(java, "-Dorg.slf4j.simpleLogger.logFile=System.err",
                 "-Dorg.slf4j.simpleLogger.defaultLogLevel=" + (debug ? "debug" : "info"), "-cp",
                 System.getProperty("surefire.test.class.path"), FailureLoggingProbe.class.getName(), mode,
-                file.toString()).redirectErrorStream(true).start();
+                file.toString(), Boolean.toString(debug)).redirectErrorStream(true).start();
         if (!process.waitFor(30, TimeUnit.SECONDS)) {
             process.destroyForcibly();
             Assertions.fail("Failure logging probe timed out");

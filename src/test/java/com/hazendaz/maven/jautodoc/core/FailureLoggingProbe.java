@@ -24,6 +24,7 @@ public final class FailureLoggingProbe {
      *            the failure mode and source path
      */
     public static void main(final String[] args) {
+        ProbeLogging.verify(Boolean.parseBoolean(args[2]));
         final var config = new JautodocConfiguration();
         final StandaloneJautodocEngine engine;
         if ("unexpected".equals(args[0])) {

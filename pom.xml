@@ -159,13 +159,6 @@
             <version>${commons-logging.version}</version>
             <scope>provided</scope>
         </dependency>
-        <dependency>
-            <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>${slf4j.version}</version>
-            <scope>provided</scope>
-        </dependency>
-
         <!-- Plexus – only plexus-utils is needed for DirectoryScanner -->
         <dependency>
             <groupId>org.codehaus.plexus</groupId>
@@ -187,6 +180,14 @@
             <groupId>org.eclipse.platform</groupId>
             <artifactId>org.eclipse.jface.text</artifactId>
             <version>3.31.100</version>
+            <scope>compile</scope>
+        </dependency>
+
+        <!-- Logging API; the runtime supplies the SLF4J provider. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
             <scope>compile</scope>
         </dependency>
 

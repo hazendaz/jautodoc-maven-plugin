@@ -46,7 +46,7 @@ import org.slf4j.LoggerFactory;
 public final class StandaloneJautodocEngine {
 
     /** The logger. */
-    private static final Logger LOGGER = LoggerFactory.getLogger(StandaloneJautodocEngine.class);
+    private static final Logger logger = LoggerFactory.getLogger(StandaloneJautodocEngine.class);
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -80,7 +80,7 @@ public final class StandaloneJautodocEngine {
      */
     public StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler) {
-        this(config, failureHandler, List.of(), message -> StandaloneJautodocEngine.LOGGER.warn("{}", message));
+        this(config, failureHandler, List.of(), StandaloneJautodocEngine.logger::warn);
     }
 
     /**
@@ -194,14 +194,14 @@ public final class StandaloneJautodocEngine {
     static void logFailure(final Path file, final Exception error) {
         if (error instanceof IOException || error instanceof SecurityException) {
             if (error instanceof NoSuchFileException || error instanceof FileNotFoundException) {
-                StandaloneJautodocEngine.LOGGER.warn("Unable to process {}: source file not found ({})", file,
+                StandaloneJautodocEngine.logger.warn("Unable to process {}: source file not found ({})", file,
                         error.toString());
             } else {
-                StandaloneJautodocEngine.LOGGER.warn("Unable to process {}: {}", file, error.toString());
+                StandaloneJautodocEngine.logger.warn("Unable to process {}: {}", file, error.toString());
             }
-            StandaloneJautodocEngine.LOGGER.debug("Failure processing {}", file, error);
+            StandaloneJautodocEngine.logger.debug("Failure processing {}", file, error);
         } else {
-            StandaloneJautodocEngine.LOGGER.warn("Unexpected failure processing {}", file, error);
+            StandaloneJautodocEngine.logger.warn("Unexpected failure processing {}", file, error);
         }
     }
 

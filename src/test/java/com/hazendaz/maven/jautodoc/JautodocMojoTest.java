@@ -13,6 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -30,7 +32,6 @@ import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
-import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.slf4j.Logger;
+import org.slf4j.helpers.MessageFormatter;
 
 /**
  * Tests for {@link JautodocMojo} using the Maven plugin testing harness.
@@ -97,17 +100,17 @@ class JautodocMojoTest {
         final var file = this.tempDir.resolve("Example.java");
         Files.writeString(file, "public class Example {}\n");
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
-        final var log = Mockito.mock(Log.class);
-        mojo.setLog(log);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
 
         mojo.execute();
         mojo.execute();
 
-        final var messages = ArgumentCaptor.forClass(CharSequence.class);
-        Mockito.verify(log, Mockito.times(2)).info(messages.capture());
-        Assertions.assertTrue(messages.getAllValues().get(0).toString()
+        final var messages = JautodocMojoTest.infoMessages(log);
+        Assertions.assertEquals(2, messages.size());
+        Assertions.assertTrue(messages.get(0)
                 .matches("Formatting: 1 file processed, 1 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
-        Assertions.assertTrue(messages.getAllValues().get(1).toString()
+        Assertions.assertTrue(messages.get(1)
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
@@ -117,18 +120,18 @@ class JautodocMojoTest {
         final var file = this.tempDir.resolve("Disappearing.java");
         Files.writeString(file, "public class Disappearing {}\n");
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
-        final var log = Mockito.mock(Log.class);
-        mojo.setLog(log);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
         try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
             files.when(() -> Files.readString(file, StandardCharsets.UTF_8))
                     .thenThrow(new NoSuchFileException(file.toString()));
             mojo.execute();
         }
-        final var message = ArgumentCaptor.forClass(CharSequence.class);
-        Mockito.verify(log).info(message.capture());
-        Assertions.assertTrue(message.getValue().toString()
+        final var messages = JautodocMojoTest.infoMessages(log);
+        Assertions.assertEquals(1, messages.size());
+        Assertions.assertTrue(messages.get(0)
                 .matches("Formatting: 1 file processed, 0 modified, 1 failed, 0 read-only skipped \\(\\d+s\\)"));
-        Mockito.verify(log, Mockito.never()).warn(Mockito.any(CharSequence.class), Mockito.any(Throwable.class));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.anyString(), Mockito.any(Throwable.class));
     }
 
     @Test
@@ -196,12 +199,12 @@ class JautodocMojoTest {
         final var ignored = Files.createDirectories(this.tempDir.resolve(".git")).resolve("Ignored.java");
         Files.writeString(ignored, "public class Ignored {}\n");
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
-        final var log = Mockito.mock(Log.class);
-        mojo.setLog(log);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
         mojo.execute();
-        final var message = ArgumentCaptor.forClass(CharSequence.class);
-        Mockito.verify(log).info(message.capture());
-        Assertions.assertTrue(message.getValue().toString()
+        final var messages = JautodocMojoTest.infoMessages(log);
+        Assertions.assertEquals(1, messages.size());
+        Assertions.assertTrue(messages.get(0)
                 .matches("Formatting: 0 files processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
         Assertions.assertEquals("public class Ignored {}\n", Files.readString(ignored));
     }
@@ -682,7 +685,7 @@ class JautodocMojoTest {
     }
 
     /**
-     * Constructor warnings are delivered once through Maven logging, not system logging.
+     * Constructor warnings are delivered once through SLF4J.
      *
      * @param mojo
      *            the mojo
@@ -693,7 +696,7 @@ class JautodocMojoTest {
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
-    void constructorWarningsUseMavenLoggingOnce(final JautodocMojo mojo) throws Exception {
+    void constructorWarningsUseSlf4jOnce(final JautodocMojo mojo) throws Exception {
         final var file = this.tempDir.resolve("Example.java");
         Files.writeString(file, """
                 class Missing extends MissingBase {}
@@ -701,10 +704,10 @@ class JautodocMojoTest {
                 class Invalid extends Hidden {}
                 """);
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
-        final var log = Mockito.mock(Log.class);
-        mojo.setLog(log);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
         mojo.execute();
-        final var warnings = ArgumentCaptor.forClass(CharSequence.class);
+        final var warnings = ArgumentCaptor.forClass(String.class);
         Mockito.verify(log, Mockito.times(2)).warn(warnings.capture());
         Assertions.assertEquals(1, warnings.getAllValues().stream()
                 .filter(warning -> warning.toString().contains("superclass MissingBase cannot be resolved")).count());
@@ -756,14 +759,14 @@ class JautodocMojoTest {
         Assertions.assertFalse(project.getRuntimeClasspathElements().contains(jar.toString()));
         JautodocMojoTest.setField(mojo, "project", project);
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
-        final var log = Mockito.mock(Log.class);
-        mojo.setLog(log);
+        final var log = Mockito.mock(Logger.class);
+        JautodocMojoTest.setField(mojo, "logger", log);
 
         mojo.execute();
 
         final var result = Files.readString(file);
         Assertions.assertTrue(result.contains("public ExampleMojo()"), result);
-        Mockito.verify(log, Mockito.never()).warn(Mockito.any(CharSequence.class));
+        Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
         mojo.execute();
         Assertions.assertEquals(result, Files.readString(file));
     }
@@ -884,6 +887,16 @@ class JautodocMojoTest {
         JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
         final var error = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
         Assertions.assertTrue(error.getMessage().contains("indentationSize"), error.getMessage());
+    }
+
+    private static List<String> infoMessages(final Logger logger) {
+        return Mockito.mockingDetails(logger).getInvocations().stream()
+                .filter(invocation -> invocation.getMethod().getName().equals("info")).map(invocation -> {
+                    final var arguments = invocation.getArguments();
+                    return MessageFormatter
+                            .arrayFormat((String) arguments[0], Arrays.copyOfRange(arguments, 1, arguments.length))
+                            .getMessage();
+                }).toList();
     }
 
     /**

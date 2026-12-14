@@ -73,7 +73,7 @@ import org.slf4j.LoggerFactory;
 public final class JavaSourceProcessor {
 
     /** The logger. */
-    private static final Logger LOGGER = LoggerFactory.getLogger(JavaSourceProcessor.class);
+    private static final Logger logger = LoggerFactory.getLogger(JavaSourceProcessor.class);
 
     /** The config. */
     private final JautodocConfiguration config;
@@ -91,7 +91,7 @@ public final class JavaSourceProcessor {
      *            the config
      */
     public JavaSourceProcessor(final JautodocConfiguration config) {
-        this(config, List.of(), message -> JavaSourceProcessor.LOGGER.warn("{}", message));
+        this(config, List.of(), JavaSourceProcessor.logger::warn);
     }
 
     /**
