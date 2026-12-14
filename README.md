@@ -93,6 +93,8 @@ mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc
 
 The goal scans the configured base directory (by default `${project.basedir}`) recursively for Java files. It modifies
 source files in place; review and commit the resulting source changes as appropriate.
+Record declarations are documented as types, with component `@param` tags generated in declaration order. Existing
+comments follow the selected `mode`, just like other type and member documentation.
 
 ### Common configurations
 
