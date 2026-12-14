@@ -51,7 +51,7 @@
     "groupId" : "com.google.guava",
     "artifactId" : "failureaccess",
     "version" : "1.0.3",
-    "scope" : "provided",
+    "scope" : "compile",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:cr4ijngF2lYj5CvwJN7X2RRwI8ZrIvTb0ErGiYIBr0buguH5LqUesFlfG0kVHEuOy4YmU9SQbBdgnEJUTul6vw=="
@@ -59,10 +59,18 @@
     "groupId" : "com.google.guava",
     "artifactId" : "guava",
     "version" : "33.8.0-jre",
-    "scope" : "provided",
+    "scope" : "compile",
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:75LcLvwh9+akU8o6kF4lhT4fw3Wl7FGzdYFfVepyJIoGJTSolh11bqHefZXxuNDspaLcMq6uvqbwyAjgDEdsgg=="
+  }, {
+    "groupId" : "com.google.guava",
+    "artifactId" : "listenablefuture",
+    "version" : "9999.0-empty-to-avoid-conflict-with-guava",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:xZh6l5F0y6yuLnizGfCAQgzHG82894k3RXMe65PCPtE7/41FmUQfNz86JGAj0z3wPogt4wFe6TKnSndK/dB4Lw=="
   }, {
     "groupId" : "com.google.inject",
     "artifactId" : "guice",
