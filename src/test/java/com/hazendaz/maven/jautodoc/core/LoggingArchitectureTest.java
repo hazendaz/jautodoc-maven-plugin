@@ -21,6 +21,12 @@ import org.junit.jupiter.api.Test;
 class LoggingArchitectureTest {
 
     /**
+     * Instantiates a new logging architecture test.
+     */
+    LoggingArchitectureTest() {
+    }
+
+    /**
      * Project Java sources must not use an alternative logging API.
      *
      * @throws IOException

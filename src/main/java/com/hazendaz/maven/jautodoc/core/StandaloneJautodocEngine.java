@@ -191,6 +191,14 @@ public final class StandaloneJautodocEngine {
     // Private helpers
     // -------------------------------------------------------------------------
 
+    /**
+     * Log failure.
+     *
+     * @param file
+     *            the file
+     * @param error
+     *            the error
+     */
     static void logFailure(final Path file, final Exception error) {
         if (error instanceof IOException || error instanceof SecurityException) {
             if (error instanceof NoSuchFileException || error instanceof FileNotFoundException) {

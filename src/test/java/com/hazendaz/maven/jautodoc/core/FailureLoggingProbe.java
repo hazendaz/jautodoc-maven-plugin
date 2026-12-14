@@ -14,6 +14,9 @@ import java.util.List;
  */
 public final class FailureLoggingProbe {
 
+    /**
+     * Instantiates a new failure logging probe.
+     */
     private FailureLoggingProbe() {
     }
 

@@ -699,6 +699,8 @@ public class StandaloneJautodocEngineTest {
     /**
      * Result counters success and missing.
      *
+     * @throws Exception
+     *             the exception
      * @throws IOException
      *             the io exception
      */
@@ -727,6 +729,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertFalse(log.contains("\tat "), log);
     }
 
+    /**
+     * Interspersed failures do not stop processing.
+     *
+     * @throws IOException
+     *             the io exception
+     */
     @Test
     void interspersedFailuresDoNotStopProcessing() throws IOException {
         final var first = this.tempDir.resolve("First.java");
@@ -753,6 +761,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertTrue(Files.readString(third).contains("The Class Third"));
     }
 
+    /**
+     * Disappearing and unreadable files are reported.
+     *
+     * @throws IOException
+     *             the io exception
+     */
     @Test
     void disappearingAndUnreadableFilesAreReported() throws IOException {
         final var disappearing = this.tempDir.resolve("Disappearing.java");
@@ -786,6 +800,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertInstanceOf(java.nio.file.AccessDeniedException.class, errors.get(2));
     }
 
+    /**
+     * Expected failure includes throwable at debug level.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void expectedFailureIncludesThrowableAtDebugLevel() throws Exception {
         final var missing = this.tempDir.resolve("Missing.java");
@@ -795,6 +815,12 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertTrue(log.contains("\tat "), log);
     }
 
+    /**
+     * Unexpected failure retains throwable at normal level.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void unexpectedFailureRetainsThrowableAtNormalLevel() throws Exception {
         final var source = this.tempDir.resolve("Unexpected.java");
@@ -806,6 +832,21 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertTrue(log.contains("\tat "), log);
     }
 
+    /**
+     * Failure log.
+     *
+     * @param mode
+     *            the mode
+     * @param debug
+     *            the debug
+     * @param file
+     *            the file
+     *
+     * @return the string
+     *
+     * @throws Exception
+     *             the exception
+     */
     private String failureLog(final String mode, final boolean debug, final Path file) throws Exception {
         final var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         final var process = new ProcessBuilder(java, "-Dorg.slf4j.simpleLogger.logFile=System.err",

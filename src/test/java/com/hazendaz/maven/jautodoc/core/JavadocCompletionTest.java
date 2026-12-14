@@ -426,6 +426,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Inserts generic parameters before an existing return and retains inline closing.
+     */
     @Test
     void insertsGenericParametersBeforeAnExistingReturnAndRetainsInlineClosing() {
         final var source = """
@@ -463,6 +466,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Orders disordered traditional tags and preserves all existing text.
+     */
     @Test
     void ordersDisorderedTraditionalTagsAndPreservesAllExistingText() {
         final var source = """
@@ -526,6 +532,9 @@ class JavadocCompletionTest {
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 
+    /**
+     * Inserts private member comments immediately above their declarations.
+     */
     @Test
     void insertsPrivateMemberCommentsImmediatelyAboveTheirDeclarations() {
         final var source = """
@@ -569,6 +578,9 @@ class JavadocCompletionTest {
         }
     }
 
+    /**
+     * Documents generated private implicit constructors without attaching their javadoc to the type.
+     */
     @Test
     void documentsGeneratedPrivateImplicitConstructorsWithoutAttachingTheirJavadocToTheType() {
         final var source = """
@@ -603,6 +615,9 @@ class JavadocCompletionTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Orders existing and generated tags by declaration without changing their text.
+     */
     @Test
     void ordersExistingAndGeneratedTagsByDeclarationWithoutChangingTheirText() {
         final var source = """
@@ -699,6 +714,9 @@ class JavadocCompletionTest {
         }
     }
 
+    /**
+     * Orders tags on all applicable declaration kinds.
+     */
     @Test
     void ordersTagsOnAllApplicableDeclarationKinds() {
         final var source = """

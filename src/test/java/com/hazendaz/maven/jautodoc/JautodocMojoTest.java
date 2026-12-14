@@ -114,6 +114,15 @@ class JautodocMojoTest {
                 .matches("Formatting: 1 file processed, 0 modified, 0 failed, 0 read-only skipped \\(\\d+s\\)"));
     }
 
+    /**
+     * Reports disappearing source in summary.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     void reportsDisappearingSourceInSummary(final JautodocMojo mojo) throws Exception {
@@ -134,6 +143,15 @@ class JautodocMojoTest {
         Mockito.verify(log, Mockito.never()).warn(Mockito.anyString(), Mockito.any(Throwable.class));
     }
 
+    /**
+     * Completes tags in order and does not rewrite on second execution.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     void completesTagsInOrderAndDoesNotRewriteOnSecondExecution(final JautodocMojo mojo) throws Exception {
@@ -168,6 +186,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(expected, Files.readString(file));
     }
 
+    /**
+     * Generates private utility constructor.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
@@ -313,6 +340,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(source, Files.readString(file));
     }
 
+    /**
+     * Requires test compiler level to support markdown too.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -335,6 +371,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(source, Files.readString(file));
     }
 
+    /**
+     * Assumes java8 when no project compiler configuration is available.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -417,6 +462,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
     }
 
+    /**
+     * Honors maven compiler source and target properties.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -436,6 +490,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
     }
 
+    /**
+     * Rejects markdown when either compiler property is missing.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -466,6 +529,15 @@ class JautodocMojoTest {
         }
     }
 
+    /**
+     * Resolves maven compiler release property expressions.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -486,6 +558,15 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(file).startsWith("/// The Class Example."), Files.readString(file));
     }
 
+    /**
+     * Reports unresolvable compiler levels.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "useMarkdown", value = "true")
@@ -504,6 +585,9 @@ class JautodocMojoTest {
                 error.getMessage());
     }
 
+    /**
+     * Compiler level uses release before source and target.
+     */
     @Test
     void compilerLevelUsesReleaseBeforeSourceAndTarget() {
         final var properties = new Properties();
@@ -514,6 +598,16 @@ class JautodocMojoTest {
         Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Compiler level uses the lower source or target.
+     *
+     * @param source
+     *            the source
+     * @param target
+     *            the target
+     * @param expected
+     *            the expected
+     */
     @ParameterizedTest
     @CsvSource({ "23,23,23", "23,17,17", "17,23,17" })
     void compilerLevelUsesTheLowerSourceOrTarget(final String source, final String target, final int expected) {
@@ -524,6 +618,14 @@ class JautodocMojoTest {
         Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Compiler level defaults missing source or target to java8.
+     *
+     * @param property
+     *            the property
+     * @param value
+     *            the value
+     */
     @ParameterizedTest
     @CsvSource({ "maven.compiler.source,23", "maven.compiler.target,23", "maven.compiler.source,17",
             "maven.compiler.target,17", "maven.compiler.testSource,23", "maven.compiler.testTarget,23",
@@ -538,6 +640,9 @@ class JautodocMojoTest {
         Assertions.assertEquals(8, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Test compiler level inherits main when no test override is configured.
+     */
     @Test
     void testCompilerLevelInheritsMainWhenNoTestOverrideIsConfigured() {
         final var properties = new Properties();
@@ -554,6 +659,9 @@ class JautodocMojoTest {
         Assertions.assertEquals(17, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Test compiler level uses its release override and checks both compilation levels.
+     */
     @Test
     void testCompilerLevelUsesItsReleaseOverrideAndChecksBothCompilationLevels() {
         final var properties = new Properties();
@@ -577,6 +685,16 @@ class JautodocMojoTest {
         Assertions.assertEquals(23, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Test compiler level uses the lower test source or target.
+     *
+     * @param source
+     *            the source
+     * @param target
+     *            the target
+     * @param expected
+     *            the expected
+     */
     @ParameterizedTest
     @CsvSource({ "23,23,23", "23,17,17", "17,23,17" })
     void testCompilerLevelUsesTheLowerTestSourceOrTarget(final String source, final String target, final int expected) {
@@ -588,6 +706,14 @@ class JautodocMojoTest {
         Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Parses supported java version formats.
+     *
+     * @param value
+     *            the value
+     * @param expected
+     *            the expected
+     */
     @ParameterizedTest
     @CsvSource({ "1.8,8", "17,17", "23,23", "23-ea,23" })
     void parsesSupportedJavaVersionFormats(final String value, final int expected) {
@@ -597,6 +723,9 @@ class JautodocMojoTest {
         Assertions.assertEquals(expected, JavaCompilerLevel.determine(properties));
     }
 
+    /**
+     * Defaults to java8 and rejects malformed or unresolved compiler properties.
+     */
     @Test
     void defaultsToJava8AndRejectsMalformedOrUnresolvedCompilerProperties() {
         Assertions.assertEquals(8, JavaCompilerLevel.determine(new Properties()));
@@ -613,6 +742,9 @@ class JautodocMojoTest {
         Assertions.assertThrows(IllegalArgumentException.class, () -> JavaCompilerLevel.determine(malformed));
     }
 
+    /**
+     * Resolves project properties and command line overrides.
+     */
     @Test
     void resolvesProjectPropertiesAndCommandLineOverrides() {
         final var properties = new Properties();
@@ -889,6 +1021,14 @@ class JautodocMojoTest {
         Assertions.assertTrue(error.getMessage().contains("indentationSize"), error.getMessage());
     }
 
+    /**
+     * Info messages.
+     *
+     * @param logger
+     *            the logger
+     *
+     * @return the list
+     */
     private static List<String> infoMessages(final Logger logger) {
         return Mockito.mockingDetails(logger).getInvocations().stream()
                 .filter(invocation -> invocation.getMethod().getName().equals("info")).map(invocation -> {

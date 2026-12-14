@@ -9,11 +9,23 @@ package com.hazendaz.maven.jautodoc.core;
 import org.slf4j.LoggerFactory;
 import org.slf4j.simple.SimpleLoggerFactory;
 
+/**
+ * The Class ProbeLogging.
+ */
 final class ProbeLogging {
 
+    /**
+     * Instantiates a new probe logging.
+     */
     private ProbeLogging() {
     }
 
+    /**
+     * Verify.
+     *
+     * @param debug
+     *            the debug
+     */
     static void verify(final boolean debug) {
         final var factory = LoggerFactory.getILoggerFactory();
         if (!(factory instanceof SimpleLoggerFactory)) {

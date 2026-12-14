@@ -16,13 +16,30 @@ import java.util.regex.Pattern;
 /** Source-range operations for Java Markdown documentation comments. */
 final class MarkdownJavadoc {
 
+    /** The block tag. */
     private static final Pattern BLOCK_TAG = Pattern.compile("^@([A-Za-z][A-Za-z0-9_-]*)(?:\\s+(.*))?$");
 
+    /** The start offset. */
     private final int startOffset;
+    /** The end offset. */
     private final int endOffset;
+    /** The indentation. */
     private final String indentation;
+    /** The text. */
     private final String text;
 
+    /**
+     * Instantiates a new markdown javadoc.
+     *
+     * @param startOffset
+     *            the start offset
+     * @param endOffset
+     *            the end offset
+     * @param indentation
+     *            the indentation
+     * @param text
+     *            the text
+     */
     private MarkdownJavadoc(final int startOffset, final int endOffset, final String indentation, final String text) {
         this.startOffset = startOffset;
         this.endOffset = endOffset;
@@ -30,18 +47,38 @@ final class MarkdownJavadoc {
         this.text = text;
     }
 
+    /**
+     * Start offset.
+     *
+     * @return the int
+     */
     int startOffset() {
         return this.startOffset;
     }
 
+    /**
+     * End offset.
+     *
+     * @return the int
+     */
     int endOffset() {
         return this.endOffset;
     }
 
+    /**
+     * Indentation.
+     *
+     * @return the string
+     */
     String indentation() {
         return this.indentation;
     }
 
+    /**
+     * Text.
+     *
+     * @return the string
+     */
     String text() {
         return this.text;
     }
@@ -130,6 +167,22 @@ final class MarkdownJavadoc {
         return MarkdownJavadoc.complete(this.text, this.indentation, description, requiredTags, lineSeparator);
     }
 
+    /**
+     * Complete.
+     *
+     * @param text
+     *            the text
+     * @param indentation
+     *            the indentation
+     * @param description
+     *            the description
+     * @param requiredTags
+     *            the required tags
+     * @param lineSeparator
+     *            the line separator
+     *
+     * @return the string
+     */
     static String complete(final String text, final String indentation, final String description,
             final List<String> requiredTags, final String lineSeparator) {
         var completed = text;
@@ -159,6 +212,20 @@ final class MarkdownJavadoc {
         return MarkdownJavadoc.order(completed, indentation, requiredTags, lineSeparator);
     }
 
+    /**
+     * Order.
+     *
+     * @param text
+     *            the text
+     * @param indentation
+     *            the indentation
+     * @param requiredTags
+     *            the required tags
+     * @param lineSeparator
+     *            the line separator
+     *
+     * @return the string
+     */
     static String order(final String text, final String indentation, final List<String> requiredTags,
             final String lineSeparator) {
         final var parsed = MarkdownJavadoc.parse(text);
@@ -249,6 +316,14 @@ final class MarkdownJavadoc {
         return String.join(lineSeparator, converted);
     }
 
+    /**
+     * Parse.
+     *
+     * @param comment
+     *            the comment
+     *
+     * @return the parsed
+     */
     private static Parsed parse(final String comment) {
         final var lines = MarkdownJavadoc.lines(comment);
         final Set<String> params = new HashSet<>();
@@ -321,6 +396,16 @@ final class MarkdownJavadoc {
         return new Parsed(params, throwsTags, hasReturn, hasDescription, firstTagOffset, openFenceOffset, tagOffsets);
     }
 
+    /**
+     * Missing tags.
+     *
+     * @param requiredTags
+     *            the required tags
+     * @param parsed
+     *            the parsed
+     *
+     * @return the list
+     */
     private static List<String> missingTags(final List<String> requiredTags, final Parsed parsed) {
         final var missing = new ArrayList<String>();
         for (final var tag : requiredTags) {
@@ -341,6 +426,26 @@ final class MarkdownJavadoc {
         return missing;
     }
 
+    /**
+     * Tag insertion.
+     *
+     * @param comment
+     *            the comment
+     * @param lines
+     *            the lines
+     * @param insertion
+     *            the insertion
+     * @param tags
+     *            the tags
+     * @param indentation
+     *            the indentation
+     * @param lineSeparator
+     *            the line separator
+     * @param beforeFence
+     *            the before fence
+     *
+     * @return the string
+     */
     private static String tagInsertion(final String comment, final List<Line> lines, final int insertion,
             final List<String> tags, final String indentation, final String lineSeparator, final boolean beforeFence) {
         final var previousLine = MarkdownJavadoc.lineBefore(lines, insertion);
@@ -366,6 +471,16 @@ final class MarkdownJavadoc {
         return builder.toString();
     }
 
+    /**
+     * Tag insertion offset.
+     *
+     * @param comment
+     *            the comment
+     * @param lines
+     *            the lines
+     *
+     * @return the int
+     */
     private static int tagInsertionOffset(final String comment, final List<Line> lines) {
         for (var i = lines.size() - 1; i >= 0; i--) {
             if (!MarkdownJavadoc.content(lines.get(i).text()).isBlank()) {
@@ -375,6 +490,14 @@ final class MarkdownJavadoc {
         return comment.length();
     }
 
+    /**
+     * Lines.
+     *
+     * @param text
+     *            the text
+     *
+     * @return the list
+     */
     private static List<Line> lines(final String text) {
         final var result = new ArrayList<Line>();
         var start = 0;
@@ -391,6 +514,14 @@ final class MarkdownJavadoc {
         return result;
     }
 
+    /**
+     * Content.
+     *
+     * @param line
+     *            the line
+     *
+     * @return the string
+     */
     private static String content(final String line) {
         final var start = MarkdownJavadoc.firstNonWhitespace(line);
         if (start >= line.length() || !line.startsWith("///", start)) {
@@ -403,11 +534,27 @@ final class MarkdownJavadoc {
         return line.substring(contentStart);
     }
 
+    /**
+     * Block tag.
+     *
+     * @param text
+     *            the text
+     *
+     * @return the tag
+     */
     private static Tag blockTag(final String text) {
         final Matcher matcher = MarkdownJavadoc.BLOCK_TAG.matcher(text);
         return matcher.matches() ? new Tag(matcher.group(1), matcher.group(2)) : null;
     }
 
+    /**
+     * Parameter name.
+     *
+     * @param argument
+     *            the argument
+     *
+     * @return the string
+     */
     private static String parameterName(final String argument) {
         if (argument == null || argument.isBlank()) {
             return null;
@@ -420,6 +567,14 @@ final class MarkdownJavadoc {
         return MarkdownJavadoc.firstWord(value);
     }
 
+    /**
+     * First word.
+     *
+     * @param text
+     *            the text
+     *
+     * @return the string
+     */
     private static String firstWord(final String text) {
         if (text == null || text.isBlank()) {
             return null;
@@ -432,6 +587,14 @@ final class MarkdownJavadoc {
         return value.substring(0, end);
     }
 
+    /**
+     * Fence.
+     *
+     * @param text
+     *            the text
+     *
+     * @return the fence
+     */
     private static Fence fence(final String text) {
         if (text.startsWith("```") || text.startsWith("~~~")) {
             final var character = text.charAt(0);
@@ -444,6 +607,18 @@ final class MarkdownJavadoc {
         return null;
     }
 
+    /**
+     * Is fence.
+     *
+     * @param text
+     *            the text
+     * @param character
+     *            the character
+     * @param minimumLength
+     *            the minimum length
+     *
+     * @return true, if successful
+     */
     private static boolean isFence(final String text, final char character, final int minimumLength) {
         if (text.isEmpty() || text.charAt(0) != character) {
             return false;
@@ -463,6 +638,16 @@ final class MarkdownJavadoc {
         return true;
     }
 
+    /**
+     * Line before.
+     *
+     * @param lines
+     *            the lines
+     * @param offset
+     *            the offset
+     *
+     * @return the line
+     */
     private static Line lineBefore(final List<Line> lines, final int offset) {
         for (var i = lines.size() - 1; i >= 0; i--) {
             if (lines.get(i).end() <= offset) {
@@ -472,6 +657,14 @@ final class MarkdownJavadoc {
         return null;
     }
 
+    /**
+     * First non whitespace.
+     *
+     * @param value
+     *            the value
+     *
+     * @return the int
+     */
     private static int firstNonWhitespace(final String value) {
         var index = 0;
         while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
@@ -480,6 +673,14 @@ final class MarkdownJavadoc {
         return index;
     }
 
+    /**
+     * Indentation width.
+     *
+     * @param value
+     *            the value
+     *
+     * @return the int
+     */
     private static int indentationWidth(final String value) {
         var width = 0;
         for (var i = 0; i < value.length(); i++) {
@@ -494,14 +695,44 @@ final class MarkdownJavadoc {
         return width;
     }
 
+    /**
+     * Strip one trailing space.
+     *
+     * @param value
+     *            the value
+     *
+     * @return the string
+     */
     private static String stripOneTrailingSpace(final String value) {
         return value.endsWith(" ") ? value.substring(0, value.length() - 1) : value;
     }
 
+    /**
+     * Insert.
+     *
+     * @param source
+     *            the source
+     * @param offset
+     *            the offset
+     * @param insertion
+     *            the insertion
+     *
+     * @return the string
+     */
     private static String insert(final String source, final int offset, final String insertion) {
         return source.substring(0, offset) + insertion + source.substring(offset);
     }
 
+    /**
+     * Line start offset.
+     *
+     * @param source
+     *            the source
+     * @param offset
+     *            the offset
+     *
+     * @return the int
+     */
     private static int lineStartOffset(final String source, final int offset) {
         var index = offset - 1;
         while (index >= 0 && source.charAt(index) != '\n' && source.charAt(index) != '\r') {
@@ -510,6 +741,16 @@ final class MarkdownJavadoc {
         return index + 1;
     }
 
+    /**
+     * Line end offset.
+     *
+     * @param source
+     *            the source
+     * @param start
+     *            the start
+     *
+     * @return the int
+     */
     private static int lineEndOffset(final String source, final int start) {
         var index = start;
         while (index < source.length() && source.charAt(index) != '\n' && source.charAt(index) != '\r') {
@@ -518,6 +759,16 @@ final class MarkdownJavadoc {
         return index;
     }
 
+    /**
+     * Next line start.
+     *
+     * @param source
+     *            the source
+     * @param lineEnd
+     *            the line end
+     *
+     * @return the int
+     */
     private static int nextLineStart(final String source, final int lineEnd) {
         if (lineEnd >= source.length()) {
             return source.length();
@@ -529,6 +780,16 @@ final class MarkdownJavadoc {
         return next;
     }
 
+    /**
+     * Previous line.
+     *
+     * @param source
+     *            the source
+     * @param lineStart
+     *            the line start
+     *
+     * @return the previous line
+     */
     private static PreviousLine previousLine(final String source, final int lineStart) {
         if (lineStart <= 0) {
             return null;

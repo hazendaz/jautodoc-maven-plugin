@@ -138,10 +138,36 @@ public final class JavaSourceProcessor {
         return this.process(source, file, true, Set.of());
     }
 
+    /**
+     * Process.
+     *
+     * @param source
+     *            the source
+     * @param file
+     *            the file
+     * @param generateConstructors
+     *            the generate constructors
+     *
+     * @return the string
+     */
     private String process(final String source, final Path file, final boolean generateConstructors) {
         return this.process(source, file, generateConstructors, Set.of());
     }
 
+    /**
+     * Process.
+     *
+     * @param source
+     *            the source
+     * @param file
+     *            the file
+     * @param generateConstructors
+     *            the generate constructors
+     * @param generatedConstructorOffsets
+     *            the generated constructor offsets
+     *
+     * @return the string
+     */
     private String process(final String source, final Path file, final boolean generateConstructors,
             final Set<Integer> generatedConstructorOffsets) {
         if (this.config.isHeaderOnly()) {
@@ -205,6 +231,14 @@ public final class JavaSourceProcessor {
         return documented;
     }
 
+    /**
+     * Java version option.
+     *
+     * @param version
+     *            the version
+     *
+     * @return the string
+     */
     private static String javaVersionOption(final int version) {
         return version < 9 ? "1." + version : Integer.toString(version);
     }
@@ -367,6 +401,14 @@ public final class JavaSourceProcessor {
         return rewritten;
     }
 
+    /**
+     * Is static utility class.
+     *
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
     private static boolean isStaticUtilityClass(final TypeDeclaration node) {
         if (!Modifier.isFinal(node.getModifiers()) || node.getFields().length + node.getMethods().length == 0) {
             return false;
@@ -623,6 +665,7 @@ public final class JavaSourceProcessor {
         private final SourceFormatting formatting;
         /** The line separator. */
         private final String lineSeparator;
+        /** The ordering only. */
         private final boolean orderingOnly;
 
         /**
@@ -638,6 +681,10 @@ public final class JavaSourceProcessor {
          *            the field javadoc map
          * @param edits
          *            the edits
+         * @param generatedConstructorOffsets
+         *            the generated constructor offsets
+         * @param orderingOnly
+         *            the ordering only
          */
         JavadocVisitor(final String source, final JautodocConfiguration config, final CommentTextGenerator generator,
                 final Map<String, String> fieldJavadocMap, final List<JavadocEdit> edits,
@@ -1086,6 +1133,16 @@ public final class JavaSourceProcessor {
             }
         }
 
+        /**
+         * Order javadoc.
+         *
+         * @param node
+         *            the node
+         * @param existing
+         *            the existing
+         * @param requiredTags
+         *            the required tags
+         */
         private void orderJavadoc(final BodyDeclaration node, final Javadoc existing, final List<String> requiredTags) {
             final var start = existing.getStartPosition();
             final var raw = this.source.substring(start, start + existing.getLength());
@@ -1114,10 +1171,31 @@ public final class JavaSourceProcessor {
             }
         }
 
+        /**
+         * Supports markdown comments.
+         *
+         * @return true, if successful
+         */
         private boolean supportsMarkdownComments() {
             return this.config.getJavaLanguageLevel() >= 23 || this.config.isSwitchDocStyle();
         }
 
+        /**
+         * Process markdown javadoc.
+         *
+         * @param node
+         *            the node
+         * @param markdown
+         *            the markdown
+         * @param description
+         *            the description
+         * @param tagLines
+         *            the tag lines
+         * @param isField
+         *            the is field
+         * @param mode
+         *            the mode
+         */
         private void processMarkdownJavadoc(final BodyDeclaration node, final MarkdownJavadoc markdown,
                 final String description, final List<String> tagLines, final boolean isField, final JautodocMode mode) {
             if (mode == JautodocMode.KEEP) {
@@ -1146,6 +1224,18 @@ public final class JavaSourceProcessor {
             }
         }
 
+        /**
+         * Replace existing comment.
+         *
+         * @param offset
+         *            the offset
+         * @param length
+         *            the length
+         * @param text
+         *            the text
+         * @param indentation
+         *            the indentation
+         */
         private void replaceExistingComment(final int offset, final int length, final String text,
                 final String indentation) {
             final var lineStart = this.lineStartOffset(offset);
@@ -1439,6 +1529,8 @@ public final class JavaSourceProcessor {
          *            the indent
          * @param isField
          *            the is field
+         * @param markdown
+         *            the markdown
          *
          * @return the string
          */

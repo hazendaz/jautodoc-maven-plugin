@@ -11,8 +11,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+/**
+ * The Class MarkdownJavadocTest.
+ */
 class MarkdownJavadocTest {
 
+    /**
+     * Instantiates a new markdown javadoc test.
+     */
+    MarkdownJavadocTest() {
+    }
+
+    /**
+     * Traditional javadoc remains the default.
+     */
     @Test
     void traditionalJavadocRemainsTheDefault() {
         final var output = new StandaloneJautodocEngine(new JautodocConfiguration())
@@ -24,6 +36,9 @@ class MarkdownJavadocTest {
         Assertions.assertFalse(output.contains("///"), output);
     }
 
+    /**
+     * Generates markdown for types fields constructors and methods.
+     */
     @Test
     void generatesMarkdownForTypesFieldsConstructorsAndMethods() {
         final var config = markdownConfiguration();
@@ -59,6 +74,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Generates markdown for implicit constructors.
+     */
     @Test
     void generatesMarkdownForImplicitConstructors() {
         final var config = markdownConfiguration();
@@ -70,6 +88,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(1, output.split("Example\\(\\)", -1).length - 1, output);
     }
 
+    /**
+     * Completes markdown tags without rewriting fenced markdown.
+     */
     @Test
     void completesMarkdownTagsWithoutRewritingFencedMarkdown() {
         final var config = markdownConfiguration();
@@ -111,6 +132,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Orders markdown tags and preserves descriptions and fenced code.
+     */
     @Test
     void ordersMarkdownTagsAndPreservesDescriptionsAndFencedCode() {
         final var config = markdownConfiguration();
@@ -158,6 +182,9 @@ class MarkdownJavadocTest {
         }
     }
 
+    /**
+     * Preserves indented markdown code while placing tags.
+     */
     @Test
     void preservesIndentedMarkdownCodeWhilePlacingTags() {
         final var config = markdownConfiguration();
@@ -191,6 +218,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, engine.processSource(expected));
     }
 
+    /**
+     * Invalid closing fence does not end markdown code block.
+     */
     @Test
     void invalidClosingFenceDoesNotEndMarkdownCodeBlock() {
         final var config = markdownConfiguration();
@@ -216,6 +246,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(1, output.split("@param value the value", -1).length - 1, output);
     }
 
+    /**
+     * Requires same delimiter and enough length for closing fences.
+     */
     @Test
     void requiresSameDelimiterAndEnoughLengthForClosingFences() {
         final var config = markdownConfiguration();
@@ -241,6 +274,9 @@ class MarkdownJavadocTest {
         Assertions.assertTrue(output.contains("/// @return the real return"), output);
     }
 
+    /**
+     * Valid closing fences end markdown code blocks and allow whitespace.
+     */
     @Test
     void validClosingFencesEndMarkdownCodeBlocksAndAllowWhitespace() {
         final var config = markdownConfiguration();
@@ -270,6 +306,9 @@ class MarkdownJavadocTest {
         Assertions.assertTrue(output.contains("/// @throws IllegalStateException the illegal state exception"), output);
     }
 
+    /**
+     * Detached markdown comment is not associated with declaration.
+     */
     @Test
     void detachedMarkdownCommentIsNotAssociatedWithDeclaration() {
         final var config = markdownConfiguration();
@@ -292,6 +331,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(first, second);
     }
 
+    /**
+     * Preserves markdown structures and all block tags when completing.
+     */
     @Test
     void preservesMarkdownStructuresAndAllBlockTagsWhenCompleting() {
         final var config = markdownConfiguration();
@@ -333,6 +375,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(1, output.split("@customTag Keep this unknown tag\\.", -1).length - 1, output);
     }
 
+    /**
+     * Adds description before tags and completes empty markdown comments.
+     */
     @Test
     void addsDescriptionBeforeTagsAndCompletesEmptyMarkdownComments() {
         final var config = markdownConfiguration();
@@ -357,6 +402,9 @@ class MarkdownJavadocTest {
         Assertions.assertTrue(output.contains("/// @return the int"), output);
     }
 
+    /**
+     * Completes description before existing markdown tags.
+     */
     @Test
     void completesDescriptionBeforeExistingMarkdownTags() {
         final var config = markdownConfiguration();
@@ -381,6 +429,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Does not convert existing comments unless switch doc style is enabled.
+     */
     @Test
     void doesNotConvertExistingCommentsUnlessSwitchDocStyleIsEnabled() {
         final var config = markdownConfiguration();
@@ -392,6 +443,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Explicitly converts traditional comments to markdown and preserves content.
+     */
     @Test
     void explicitlyConvertsTraditionalCommentsToMarkdownAndPreservesContent() {
         final var config = markdownConfiguration();
@@ -414,6 +468,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Explicitly converts markdown comments to traditional and completes tags.
+     */
     @Test
     void explicitlyConvertsMarkdownCommentsToTraditionalAndCompletesTags() {
         final var config = new JautodocConfiguration();
@@ -446,6 +503,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Preserves standard and unknown tags when converting markdown to javadoc.
+     */
     @Test
     void preservesStandardAndUnknownTagsWhenConvertingMarkdownToJavadoc() {
         final var config = new JautodocConfiguration();
@@ -482,6 +542,9 @@ class MarkdownJavadocTest {
         Assertions.assertFalse(output.contains("///"), output);
     }
 
+    /**
+     * Rejects markdown when the configured project language level is too old.
+     */
     @Test
     void rejectsMarkdownWhenTheConfiguredProjectLanguageLevelIsTooOld() {
         final var config = new JautodocConfiguration();
@@ -494,6 +557,12 @@ class MarkdownJavadocTest {
         Assertions.assertTrue(error.getMessage().contains("detected Java 21"), error.getMessage());
     }
 
+    /**
+     * Traditional generation remains available for older project language levels.
+     *
+     * @param languageLevel
+     *            the language level
+     */
     @ParameterizedTest
     @ValueSource(ints = { 8, 11, 17, 21 })
     void traditionalGenerationRemainsAvailableForOlderProjectLanguageLevels(final int languageLevel) {
@@ -505,6 +574,9 @@ class MarkdownJavadocTest {
         Assertions.assertFalse(output.contains("///"), output);
     }
 
+    /**
+     * Ordinary line comments are not recognized as markdown documentation.
+     */
     @Test
     void ordinaryLineCommentsAreNotRecognizedAsMarkdownDocumentation() {
         final var config = markdownConfiguration();
@@ -527,6 +599,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Appends missing tags outside an unclosed markdown fence.
+     */
     @Test
     void appendsMissingTagsOutsideAnUnclosedMarkdownFence() {
         final var config = markdownConfiguration();
@@ -554,6 +629,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(expected, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Keeps markdown comments in keep mode even when conversion is requested.
+     */
     @Test
     void keepsMarkdownCommentsInKeepModeEvenWhenConversionIsRequested() {
         final var config = new JautodocConfiguration();
@@ -570,6 +648,9 @@ class MarkdownJavadocTest {
         Assertions.assertEquals(source, new StandaloneJautodocEngine(config).processSource(source));
     }
 
+    /**
+     * Preserves cr lf and existing markdown indentation while completing tags.
+     */
     @Test
     void preservesCrLfAndExistingMarkdownIndentationWhileCompletingTags() {
         final var config = markdownConfiguration();
@@ -583,6 +664,11 @@ class MarkdownJavadocTest {
         Assertions.assertFalse(output.replace("\r\n", "").contains("\n"), output);
     }
 
+    /**
+     * Markdown configuration.
+     *
+     * @return the jautodoc configuration
+     */
     private static JautodocConfiguration markdownConfiguration() {
         final var config = new JautodocConfiguration();
         config.setJavaLanguageLevel(23);

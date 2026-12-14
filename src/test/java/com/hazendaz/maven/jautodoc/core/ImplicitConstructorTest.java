@@ -133,6 +133,12 @@ class ImplicitConstructorTest {
                 diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Generates private constructors only for static utility classes.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void generatesPrivateConstructorsOnlyForStaticUtilityClasses() throws Exception {
         final var source = """
@@ -198,6 +204,9 @@ class ImplicitConstructorTest {
                 this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Generates markdown for utility constructor when private visibility is disabled.
+     */
     @Test
     void generatesMarkdownForUtilityConstructorWhenPrivateVisibilityIsDisabled() {
         final var config = enabled();
@@ -223,6 +232,9 @@ class ImplicitConstructorTest {
         Assertions.assertEquals(result, engine.processSource(result));
     }
 
+    /**
+     * Orders markdown tags and documents generated utility constructor with private visibility disabled.
+     */
     @Test
     void ordersMarkdownTagsAndDocumentsGeneratedUtilityConstructorWithPrivateVisibilityDisabled() {
         final var config = enabled();
@@ -251,6 +263,9 @@ class ImplicitConstructorTest {
         Assertions.assertEquals(result, engine.processSource(result));
     }
 
+    /**
+     * Utility detection preserves superclass checks and source formatting.
+     */
     @Test
     void utilityDetectionPreservesSuperclassChecksAndSourceFormatting() {
         for (final var separator : List.of("\n", "\r\n", "\r")) {

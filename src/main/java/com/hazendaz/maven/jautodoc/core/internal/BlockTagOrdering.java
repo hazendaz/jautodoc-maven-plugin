@@ -14,12 +14,34 @@ import java.util.regex.Pattern;
 /** Orders source ranges, retaining each tag's original text and continuation lines. */
 final class BlockTagOrdering {
 
+    /** The tag. */
     private static final Pattern TAG = Pattern.compile(
             "@([\\w-]+)(?:\\s+(<\\s*\\p{javaJavaIdentifierStart}" + "\\p{javaJavaIdentifierPart}*\\s*>|[^\\s]+))?");
 
+    /**
+     * Instantiates a new block tag ordering.
+     */
     private BlockTagOrdering() {
     }
 
+    /**
+     * Order.
+     *
+     * @param text
+     *            the text
+     * @param starts
+     *            the starts
+     * @param end
+     *            the end
+     * @param required
+     *            the required
+     * @param lineSeparator
+     *            the line separator
+     * @param marker
+     *            the marker
+     *
+     * @return the string
+     */
     static String order(final String text, final List<Integer> starts, final int end, final List<String> required,
             final String lineSeparator, final String marker) {
         if (starts.size() < 2) {
@@ -80,6 +102,14 @@ final class BlockTagOrdering {
         return result.append(text.substring(end)).toString();
     }
 
+    /**
+     * Group.
+     *
+     * @param tag
+     *            the tag
+     *
+     * @return the int
+     */
     private static int group(final Entry tag) {
         return switch (tag.name()) {
             case "param" -> tag.argument().startsWith("<") ? 0 : 1;
@@ -92,6 +122,16 @@ final class BlockTagOrdering {
         };
     }
 
+    /**
+     * Declaration index.
+     *
+     * @param tag
+     *            the tag
+     * @param required
+     *            the required
+     *
+     * @return the int
+     */
     private static int declarationIndex(final Entry tag, final List<String> required) {
         if (!tag.name().equals("param") && !tag.name().equals("throws") && !tag.name().equals("exception")) {
             return 0;
@@ -108,6 +148,16 @@ final class BlockTagOrdering {
         return Integer.MAX_VALUE;
     }
 
+    /**
+     * Line start.
+     *
+     * @param text
+     *            the text
+     * @param offset
+     *            the offset
+     *
+     * @return the int
+     */
     private static int lineStart(final String text, final int offset) {
         var index = offset;
         while (index > 0 && text.charAt(index - 1) != '\n' && text.charAt(index - 1) != '\r') {

@@ -13,13 +13,26 @@ import java.util.regex.Pattern;
 /** Resolves the Java level declared by the standard Maven Compiler Plugin properties. */
 final class JavaCompilerLevel {
 
+    /** The property reference. */
     private static final Pattern PROPERTY_REFERENCE = Pattern.compile("\\$\\{([^}]+)}");
+    /** The java version. */
     private static final Pattern JAVA_VERSION = Pattern
             .compile("^(?:1\\.)?(\\d+)(?:[-+._][A-Za-z0-9][A-Za-z0-9.+_-]*)?$");
 
+    /**
+     * Instantiates a new java compiler level.
+     */
     private JavaCompilerLevel() {
     }
 
+    /**
+     * Determine.
+     *
+     * @param properties
+     *            the properties
+     *
+     * @return the int
+     */
     static int determine(final Properties properties) {
         final var mainLevel = JavaCompilerLevel.compilationLevel(properties, "maven.compiler.release",
                 "maven.compiler.source", "maven.compiler.target", 8);
@@ -28,6 +41,22 @@ final class JavaCompilerLevel {
         return Math.min(mainLevel, testLevel);
     }
 
+    /**
+     * Compilation level.
+     *
+     * @param properties
+     *            the properties
+     * @param releaseProperty
+     *            the release property
+     * @param sourceProperty
+     *            the source property
+     * @param targetProperty
+     *            the target property
+     * @param defaultLevel
+     *            the default level
+     *
+     * @return the int
+     */
     private static int compilationLevel(final Properties properties, final String releaseProperty,
             final String sourceProperty, final String targetProperty, final int defaultLevel) {
         final var release = JavaCompilerLevel.setting(properties, releaseProperty);
@@ -45,11 +74,33 @@ final class JavaCompilerLevel {
         return Math.min(sourceLevel, targetLevel);
     }
 
+    /**
+     * Setting.
+     *
+     * @param properties
+     *            the properties
+     * @param name
+     *            the name
+     *
+     * @return the string
+     */
     private static String setting(final Properties properties, final String name) {
         final var value = properties.getProperty(name);
         return value == null ? null : JavaCompilerLevel.resolve(value, name, properties);
     }
 
+    /**
+     * Resolve.
+     *
+     * @param value
+     *            the value
+     * @param setting
+     *            the setting
+     * @param properties
+     *            the properties
+     *
+     * @return the string
+     */
     private static String resolve(String value, final String setting, final Properties properties) {
         for (var depth = 0; depth < 10; depth++) {
             final Matcher matcher = JavaCompilerLevel.PROPERTY_REFERENCE.matcher(value);
@@ -73,6 +124,16 @@ final class JavaCompilerLevel {
                 "Unable to resolve Maven property expressions in " + setting + ": " + value.trim());
     }
 
+    /**
+     * Parse version.
+     *
+     * @param value
+     *            the value
+     * @param setting
+     *            the setting
+     *
+     * @return the int
+     */
     private static int parseVersion(final String value, final String setting) {
         final var matcher = JavaCompilerLevel.JAVA_VERSION.matcher(value.trim());
         if (!matcher.matches()) {
