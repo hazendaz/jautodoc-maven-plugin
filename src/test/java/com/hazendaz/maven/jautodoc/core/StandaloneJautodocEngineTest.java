@@ -610,11 +610,27 @@ public class StandaloneJautodocEngineTest {
      */
     @Test
     void completeMode_reusesExistingBlankJavadocLine() {
-        final var source = "/** Type. */\nclass Example {\n"
-                + "    /**\n     * Description.\n     *\n     */\n    void run(int arg) {}\n}\n";
-        final var expected = "/** Type. */\nclass Example {\n"
-                + "    /**\n     * Description.\n     *\n     * @param arg the arg\n     */\n"
-                + "    void run(int arg) {}\n}\n";
+        final var source = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Description.
+                     *
+                     */
+                    void run(int arg) {}
+                }
+                """;
+        final var expected = """
+                /** Type. */
+                class Example {
+                    /**
+                     * Description.
+                     *
+                     * @param arg the arg
+                     */
+                    void run(int arg) {}
+                }
+                """;
         final var engine = new StandaloneJautodocEngine(new JautodocConfiguration());
         Assertions.assertEquals(expected, engine.processSource(source));
         Assertions.assertEquals(expected, engine.processSource(source.replace("     *\n     */", "    \t\n     */")));

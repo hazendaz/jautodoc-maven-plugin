@@ -141,7 +141,7 @@ final class BlockTagOrdering {
             if (matcher.lookingAt() && matcher.group(2) != null
                     && matcher.group(2).replaceAll("\\s", "").equals(tag.argument())
                     && (matcher.group(1).equals(tag.name())
-                            || matcher.group(1).equals("throws") && tag.name().equals("exception"))) {
+                            || (matcher.group(1).equals("throws") && tag.name().equals("exception")))) {
                 return i;
             }
         }

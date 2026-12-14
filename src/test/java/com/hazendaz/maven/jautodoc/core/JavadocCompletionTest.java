@@ -387,13 +387,35 @@ class JavadocCompletionTest {
      */
     @Test
     void completesInlineTagsAndRespectsExistingIndentation() {
-        final var source = "/** Type. */\nclass Example {\n" + "  /** @return original */\n"
-                + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * @since 1\n" + "   */\n"
-                + "  int field;\n" + "}\n";
-        final var expected = "/** Type. */\nclass Example {\n" + "  /**\n" + "   * Calculate.\n" + "   *\n"
-                + "   * @param value the value\n" + "   * @return original\n" + "   */\n"
-                + "  int calculate(int value) { return value; }\n" + "  /**  \n" + "   * The field.\n" + "   *\n"
-                + "   * @since 1\n" + "   */\n" + "  int field;\n" + "}\n";
+        final var source = """
+                /** Type. */
+                class Example {
+                  /** @return original */
+                  int calculate(int value) { return value; }
+                  /**\s\s
+                   * @since 1
+                   */
+                  int field;
+                }
+                """;
+        final var expected = """
+                /** Type. */
+                class Example {
+                  /**
+                   * Calculate.
+                   *
+                   * @param value the value
+                   * @return original
+                   */
+                  int calculate(int value) { return value; }
+                  /**\s\s
+                   * The field.
+                   *
+                   * @since 1
+                   */
+                  int field;
+                }
+                """;
         assertIdempotent(new JautodocConfiguration(), source, expected);
     }
 

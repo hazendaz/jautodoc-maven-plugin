@@ -842,11 +842,9 @@ class JautodocMojoTest {
         final var warnings = ArgumentCaptor.forClass(String.class);
         Mockito.verify(log, Mockito.times(2)).warn(warnings.capture());
         Assertions.assertEquals(1, warnings.getAllValues().stream()
-                .filter(warning -> warning.toString().contains("superclass MissingBase cannot be resolved")).count());
-        Assertions.assertEquals(1,
-                warnings.getAllValues().stream()
-                        .filter(warning -> warning.toString().contains("invalid implicit superclass constructor call"))
-                        .count());
+                .filter(warning -> warning.contains("superclass MissingBase cannot be resolved")).count());
+        Assertions.assertEquals(1, warnings.getAllValues().stream()
+                .filter(warning -> warning.contains("invalid implicit superclass constructor call")).count());
     }
 
     /**

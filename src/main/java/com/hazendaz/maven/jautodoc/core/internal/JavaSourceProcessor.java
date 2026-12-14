@@ -6,6 +6,7 @@
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
+import com.google.common.base.Splitter;
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 import com.hazendaz.maven.jautodoc.core.JautodocMode;
 
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
@@ -140,22 +142,6 @@ public final class JavaSourceProcessor {
      */
     public String process(final String source, final Path file) {
         return this.process(source, file, true, Set.of());
-    }
-
-    /**
-     * Process.
-     *
-     * @param source
-     *            the source
-     * @param file
-     *            the file
-     * @param generateConstructors
-     *            the generate constructors
-     *
-     * @return the string
-     */
-    private String process(final String source, final Path file, final boolean generateConstructors) {
-        return this.process(source, file, generateConstructors, Set.of());
     }
 
     /**
@@ -306,9 +292,10 @@ public final class JavaSourceProcessor {
         }
         var root = file.toAbsolutePath().normalize().getParent();
         if (cu.getPackage() != null) {
-            final var segments = cu.getPackage().getName().getFullyQualifiedName().split("\\.");
-            for (var i = segments.length - 1; i >= 0; i--) {
-                if (root == null || root.getFileName() == null || !root.getFileName().toString().equals(segments[i])) {
+            final var segments = Splitter.on('.').splitToList(cu.getPackage().getName().getFullyQualifiedName());
+            for (var i = segments.size() - 1; i >= 0; i--) {
+                if (root == null || root.getFileName() == null
+                        || !root.getFileName().toString().equals(segments.get(i))) {
                     return null;
                 }
                 root = root.getParent();
@@ -331,6 +318,8 @@ public final class JavaSourceProcessor {
      *
      * @return the string
      */
+    // JDT exposes these structural child lists as raw Lists; the inserted node types match each list's property.
+    @SuppressWarnings("unchecked")
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
             final Path sourceRoot, final String unitName) {
         final var parser = ASTParser.newParser(AST.getJLSLatest());
@@ -541,7 +530,7 @@ public final class JavaSourceProcessor {
             }
         }
         return lombokOnDemand
-                || cu.getPackage() != null && cu.getPackage().getName().getFullyQualifiedName().equals(packageName);
+                || (cu.getPackage() != null && cu.getPackage().getName().getFullyQualifiedName().equals(packageName));
     }
 
     /**
@@ -578,7 +567,7 @@ public final class JavaSourceProcessor {
     private static boolean isImplicitlyPublic(final TypeDeclaration node) {
         final var parent = node.getParent();
         return parent instanceof AnnotationTypeDeclaration
-                || parent instanceof TypeDeclaration type && type.isInterface();
+                || (parent instanceof TypeDeclaration type && type.isInterface());
     }
 
     /**
@@ -811,7 +800,7 @@ public final class JavaSourceProcessor {
             }
             final var name = node.getName().getIdentifier();
             final var isGetter = this.generator.isGetter(name, 0);
-            if (this.config.isGetterSetterOnly() && !isGetter || this.config.isExcludeGetterSetter() && isGetter) {
+            if ((this.config.isGetterSetterOnly() && !isGetter) || (this.config.isExcludeGetterSetter() && isGetter)) {
                 return true;
             }
             var desc = isGetter ? this.buildGetterDesc(name) : this.generator.generateMethodComment(name);
@@ -831,8 +820,8 @@ public final class JavaSourceProcessor {
         public boolean visit(final MethodDeclaration node) {
             // Skip methods that override/implement a parent or interface method
             if (!this.config.isCommentMethods() || this.isRecordComponentMember(node)
-                    || !this.shouldCommentByVisibility(node.getModifiers())
-                            && !this.generatedConstructorOffsets.contains(node.getStartPosition())
+                    || (!this.shouldCommentByVisibility(node.getModifiers())
+                            && !this.generatedConstructorOffsets.contains(node.getStartPosition()))
                     || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
                 return true;
             }
@@ -1695,7 +1684,7 @@ public final class JavaSourceProcessor {
                     sb.append(indent).append("/**").append(this.lineSeparator);
                     sb.append(indent).append(" * ").append(description).append(this.lineSeparator);
                     sb.append(indent).append(" *").append(this.lineSeparator);
-                    for (final String existingLine : inner.split("\\R")) {
+                    for (final String existingLine : Splitter.on(Pattern.compile("\\R")).split(inner)) {
                         final var line = existingLine.trim();
                         if (!line.isEmpty()) {
                             sb.append(indent).append(" * ")
