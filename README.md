@@ -217,7 +217,6 @@ annotations.
 | --- | --- | --- | --- | --- |
 | `<skip>` | `skip` | `boolean` | `false` | Skip the goal without scanning or changing files. |
 | `<basedir>` | None; Maven-injected and read-only | `java.io.File` | `${project.basedir}` | Root directory scanned recursively for `**/*.java`. It is not user-configurable. The scanner uses default excludes, matches case-insensitively, and does not follow symbolic links. |
-| `<verbose>` | `verbose` | `boolean` | `false` | Exposed in the Mojo, but currently not read by the implementation; it does not enable per-file logging. |
 
 Files that are not found by the directory scanner are not counted. For files passed to the engine, it reads and writes
 UTF-8, skips read-only files, and writes only when the processed content changes. Individual file failures are logged;

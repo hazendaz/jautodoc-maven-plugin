@@ -57,10 +57,6 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project.basedir}", readonly = true)
     private File basedir;
 
-    /** Log the files that are being processed. */
-    @Parameter(defaultValue = "false", property = "verbose")
-    private boolean verbose;
-
     /**
      * The mode to use: 'complete' - Complete existing Javadoc, 'keep' - Keep existing Javadoc, 'replace' - Replace
      * existing Javadoc.

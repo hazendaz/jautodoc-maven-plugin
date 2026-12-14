@@ -111,6 +111,8 @@ public final class SourceFormatting {
      *
      * @return true, if successful
      */
+    // ASTNode.equals is identity-based; these checks identify the exact statement body in the parsed tree.
+    @SuppressWarnings("ReferenceEquality")
     private static boolean isUnbracedBody(final ASTNode parent, final ASTNode child) {
         if (child instanceof Block) {
             return false;
