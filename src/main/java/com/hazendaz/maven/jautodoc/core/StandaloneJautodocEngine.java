@@ -57,6 +57,10 @@ public final class StandaloneJautodocEngine {
     /** The source-analysis classpath. */
     private final List<String> classpath;
 
+    /** Maven's main and test source roots. */
+    private final List<String> mainRoots;
+    private final List<String> testRoots;
+
     /** The source-analysis warning handler. */
     private final Consumer<String> warningHandler;
 
@@ -99,6 +103,25 @@ public final class StandaloneJautodocEngine {
     }
 
     /**
+     * Creates an engine with Maven source roots for binding resolution.
+     *
+     * @param config
+     *            the configuration
+     * @param classpath
+     *            the compile classpath
+     * @param mainRoots
+     *            the main source roots
+     * @param testRoots
+     *            the test source roots
+     * @param warningHandler
+     *            receives constructor-generation warnings
+     */
+    public StandaloneJautodocEngine(final JautodocConfiguration config, final List<String> classpath,
+            final List<String> mainRoots, final List<String> testRoots, final Consumer<String> warningHandler) {
+        this(config, StandaloneJautodocEngine::logFailure, classpath, mainRoots, testRoots, warningHandler);
+    }
+
+    /**
      * Creates an engine with an explicit source-analysis classpath and warning handler.
      *
      * @param config
@@ -113,9 +136,17 @@ public final class StandaloneJautodocEngine {
     public StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler, final List<String> classpath,
             final Consumer<String> warningHandler) {
+        this(config, failureHandler, classpath, List.of(), List.of(), warningHandler);
+    }
+
+    private StandaloneJautodocEngine(final JautodocConfiguration config,
+            final BiConsumer<Path, Exception> failureHandler, final List<String> classpath,
+            final List<String> mainRoots, final List<String> testRoots, final Consumer<String> warningHandler) {
         this.config = config;
         this.failureHandler = java.util.Objects.requireNonNull(failureHandler);
         this.classpath = List.copyOf(classpath);
+        this.mainRoots = List.copyOf(mainRoots);
+        this.testRoots = List.copyOf(testRoots);
         this.warningHandler = java.util.Objects.requireNonNull(warningHandler);
     }
 
@@ -133,7 +164,8 @@ public final class StandaloneJautodocEngine {
         var fail = 0;
         var readOnly = 0;
 
-        final var sourceProcessor = new JavaSourceProcessor(this.config, this.classpath, this.warningHandler);
+        final var sourceProcessor = new JavaSourceProcessor(this.config, this.classpath, this.mainRoots, this.testRoots,
+                this.warningHandler);
 
         for (final Path file : files) {
             Exception failure = null;

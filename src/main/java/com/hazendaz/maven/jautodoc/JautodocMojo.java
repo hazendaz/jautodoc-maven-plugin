@@ -215,7 +215,10 @@ public class JautodocMojo extends AbstractMojo {
                     classpath.remove(outputDirectory);
                 }
             }
-            final var engine = new StandaloneJautodocEngine(configuration, classpath, this.logger::warn);
+            final var mainRoots = this.project == null ? List.<String> of() : this.project.getCompileSourceRoots();
+            final var testRoots = this.project == null ? List.<String> of() : this.project.getTestCompileSourceRoots();
+            final var engine = new StandaloneJautodocEngine(configuration, classpath, mainRoots, testRoots,
+                    this.logger::warn);
             final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             this.logger.info("Formatting: {} {} processed, {} modified, {} failed, {} read-only skipped ({}s)",
@@ -308,9 +311,25 @@ public class JautodocMojo extends AbstractMojo {
         ds.setFollowSymlinks(false);
         ds.scan();
 
+        final var base = newBasedir.toPath().toAbsolutePath().normalize();
+        final List<Path> moduleDirectories = new ArrayList<>();
+        if (this.project != null) {
+            for (final var module : this.project.getModules()) {
+                var modulePath = base.resolve(module).normalize();
+                if (Files.isRegularFile(modulePath)) {
+                    modulePath = modulePath.getParent();
+                }
+                if (!modulePath.equals(base) && modulePath.startsWith(base)) {
+                    moduleDirectories.add(modulePath);
+                }
+            }
+        }
         final List<File> foundFiles = new ArrayList<>();
         for (final String filename : ds.getIncludedFiles()) {
-            foundFiles.add(newBasedir.toPath().resolve(filename).toFile());
+            final var file = base.resolve(filename);
+            if (moduleDirectories.stream().noneMatch(file::startsWith)) {
+                foundFiles.add(file.toFile());
+            }
         }
         return foundFiles;
     }

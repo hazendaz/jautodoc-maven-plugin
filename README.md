@@ -73,9 +73,9 @@ disables generation. Existing constructors, interfaces, annotations, enums, and 
 using Lombok's `@NoArgsConstructor`, `@RequiredArgsConstructor`, or `@AllArgsConstructor` are also left to Lombok,
 unless constructor generation is disabled with `access = AccessLevel.NONE`. Classes using Lombok's
 `@UtilityClass` are also left to Lombok. Classes are skipped with a warning if JDT
-detects an invalid implicit superclass call or cannot resolve their superclass. JDT resolves sibling
-sources in the same source root and JDK classes, but not the project's full classpath or other source roots, so some
-otherwise eligible subclasses may be skipped.
+detects an invalid implicit superclass call or cannot resolve their superclass. For Maven projects, JDT resolves types
+using the project's compile classpath and configured main and test source roots, as well as JDK classes. Parent projects
+do not process sources inside declared child modules; each module uses its own dependencies and source roots.
 
 For a final class with at least one declared field or method, all fields and methods static, and no instance
 initializer, the generated constructor is private and includes a comment discouraging instantiation. Empty final
@@ -346,13 +346,14 @@ Generated constructors match the class’s accessibility. They are inserted afte
 when there are no fields, or at the end when neither exists. If methods precede fields, the last field still determines
 the insertion point; existing declarations are not reordered.
 
-For constructor safety, the Maven goal resolves the project compile classpath, including provided dependencies, and
-uses it along with the JDK and Java sources in the inferred source root for the file. Maven resolves this classpath
-before configuring or executing the goal, even when constructor generation is disabled: dependency resolution is
-declared per goal and cannot depend on a Mojo parameter. The standalone engine uses the JDK and inferred source root
-unless supplied an explicit classpath. Other source roots are not searched. Classes whose superclass cannot be resolved,
-or whose implicit super-constructor call would be invalid (for example, because a superclass requires arguments or has
-an inaccessible constructor), are skipped with distinct warnings.
+For constructor safety, the Maven goal resolves the project compile classpath (compile, provided, system, and
+transitive dependencies; not test- or runtime-only dependencies) and uses it with the JDK and the project's configured
+main and test source roots. Maven resolves the classpath before configuring or executing the goal, even when constructor
+generation is disabled: dependency resolution is declared per goal and cannot depend on a Mojo parameter. The goal
+does not process sources in declared child modules during a parent project's run; each module uses its own classpath
+and source roots. The standalone engine uses the JDK and inferred source root unless supplied an explicit classpath.
+Classes whose superclass cannot be resolved, or whose implicit super-constructor call would be invalid (for example,
+because a superclass requires arguments or has an inaccessible constructor), are skipped with distinct warnings.
 
 ### File scanning, writes, and errors
 

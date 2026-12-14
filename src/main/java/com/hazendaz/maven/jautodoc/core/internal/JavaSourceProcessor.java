@@ -11,6 +11,7 @@ import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 import com.hazendaz.maven.jautodoc.core.JautodocMode;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -87,6 +88,9 @@ public final class JavaSourceProcessor {
     private final CommentTextGenerator generator;
     /** The source-analysis classpath. */
     private final List<String> classpath;
+    /** Maven's main and test source roots. */
+    private final List<Path> mainRoots;
+    private final List<Path> testRoots;
     /** The constructor warning handler. */
     private final Consumer<String> warningHandler;
 
@@ -112,9 +116,30 @@ public final class JavaSourceProcessor {
      */
     public JavaSourceProcessor(final JautodocConfiguration config, final List<String> classpath,
             final Consumer<String> warningHandler) {
+        this(config, classpath, List.of(), List.of(), warningHandler);
+    }
+
+    /**
+     * Creates a processor with Maven source roots for binding resolution.
+     *
+     * @param config
+     *            the configuration
+     * @param classpath
+     *            classpath entries for resolving source types
+     * @param mainRoots
+     *            main source roots
+     * @param testRoots
+     *            test source roots
+     * @param warningHandler
+     *            receives constructor-generation warnings
+     */
+    public JavaSourceProcessor(final JautodocConfiguration config, final List<String> classpath,
+            final List<String> mainRoots, final List<String> testRoots, final Consumer<String> warningHandler) {
         this.config = config;
         this.generator = new CommentTextGenerator();
         this.classpath = List.copyOf(classpath);
+        this.mainRoots = JavaSourceProcessor.existingRoots(mainRoots);
+        this.testRoots = JavaSourceProcessor.existingRoots(testRoots);
         this.warningHandler = java.util.Objects.requireNonNull(warningHandler);
     }
 
@@ -198,10 +223,7 @@ public final class JavaSourceProcessor {
                     : root.relativize(file.toAbsolutePath().normalize()).toString();
             parser.setSource(source.toCharArray());
             parser.setUnitName(unitName);
-            parser.setEnvironment(this.classpath.toArray(new String[0]),
-                    root == null ? null : new String[] { root.toString() },
-                    root == null ? null : new String[] { StandardCharsets.UTF_8.name() }, true);
-            parser.setResolveBindings(true);
+            this.configureBindings(parser, root, file);
             parser.setCompilerOptions(options);
             cu = (CompilationUnit) parser.createAST(null);
         }
@@ -241,7 +263,7 @@ public final class JavaSourceProcessor {
             final var root = JavaSourceProcessor.sourceRoot(cu, file);
             final var unitName = root == null ? "Source.java"
                     : root.relativize(file.toAbsolutePath().normalize()).toString();
-            return this.generateImplicitConstructors(documented, options, root, unitName);
+            return this.generateImplicitConstructors(documented, options, root, unitName, file);
         }
         return documented;
     }
@@ -304,6 +326,26 @@ public final class JavaSourceProcessor {
         return root;
     }
 
+    private static List<Path> existingRoots(final List<String> roots) {
+        return roots.stream().map(Path::of).map(path -> path.toAbsolutePath().normalize()).filter(Files::isDirectory)
+                .distinct().toList();
+    }
+
+    private void configureBindings(final ASTParser parser, final Path inferredRoot, final Path file) {
+        final var roots = new java.util.LinkedHashSet<>(this.mainRoots);
+        if (file != null && this.testRoots.stream().anyMatch(file.toAbsolutePath().normalize()::startsWith)) {
+            roots.addAll(this.testRoots);
+        }
+        if (inferredRoot != null) {
+            roots.add(inferredRoot);
+        }
+        final var sourcePaths = roots.stream().map(Path::toString).toArray(String[]::new);
+        final var encodings = roots.stream().map(root -> StandardCharsets.UTF_8.name()).toArray(String[]::new);
+        parser.setEnvironment(this.classpath.toArray(new String[0]), sourcePaths, encodings, true);
+        parser.setResolveBindings(true);
+        parser.setBindingsRecovery(true);
+    }
+
     /**
      * Generate implicit constructors.
      *
@@ -321,15 +363,12 @@ public final class JavaSourceProcessor {
     // JDT exposes these structural child lists as raw Lists; the inserted node types match each list's property.
     @SuppressWarnings("unchecked")
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
-            final Path sourceRoot, final String unitName) {
+            final Path sourceRoot, final String unitName, final Path file) {
         final var parser = ASTParser.newParser(AST.getJLSLatest());
         parser.setSource(source.toCharArray());
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
         parser.setUnitName(unitName);
-        final var roots = sourceRoot == null ? null : new String[] { sourceRoot.toString() };
-        final var encodings = roots == null ? null : new String[] { StandardCharsets.UTF_8.name() };
-        parser.setEnvironment(this.classpath.toArray(new String[0]), roots, encodings, true);
-        parser.setResolveBindings(true);
+        this.configureBindings(parser, sourceRoot, file);
         parser.setCompilerOptions(options);
         final var cu = (CompilationUnit) parser.createAST(null);
         final var rewrite = ASTRewrite.create(cu.getAST());
