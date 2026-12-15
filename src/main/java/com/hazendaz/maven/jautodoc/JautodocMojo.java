@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
 /**
  * The Class JautodocMojo.
  */
-@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresProject = false, requiresDependencyResolution = ResolutionScope.COMPILE)
+@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresDependencyResolution = ResolutionScope.COMPILE)
 public class JautodocMojo extends AbstractMojo {
 
     /** The logger. */

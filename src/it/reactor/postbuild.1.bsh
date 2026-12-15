@@ -1,0 +1,37 @@
+import java.nio.file.Files;
+
+String output = Files.readString(new File(basedir, "build.log").toPath());
+for (String module : new String[] { "parent", "alpha", "beta", "empty", "skipped" }) {
+    if (!output.contains(":jautodoc (default-cli) @ " + module + " ---")) {
+        throw new IllegalStateException("Goal did not execute for " + module + "\n" + output);
+    }
+}
+int parentStart = output.indexOf(":jautodoc (default-cli) @ parent ---");
+int alphaStart = output.indexOf(":jautodoc (default-cli) @ alpha ---");
+int betaStart = output.indexOf(":jautodoc (default-cli) @ beta ---");
+int emptyStart = output.indexOf(":jautodoc (default-cli) @ empty ---");
+int skippedStart = output.indexOf(":jautodoc (default-cli) @ skipped ---");
+if (!output.substring(parentStart, alphaStart).contains("Formatting: 0 files processed, 0 modified, 0 failed")
+        || !output.substring(alphaStart, betaStart).contains("Formatting: 1 file processed, 1 modified, 0 failed")
+        || !output.substring(betaStart, emptyStart).contains("Formatting: 1 file processed, 1 modified, 0 failed")
+        || !output.substring(emptyStart, skippedStart).contains("Formatting: 0 files processed, 0 modified, 0 failed")
+        || !output.substring(skippedStart).contains("Jautodoc is skipped")) {
+    throw new IllegalStateException("Unexpected per-project results:\n" + output);
+}
+String alpha = Files.readString(new File(basedir, "alpha/src/main/java/example/Alpha.java").toPath());
+String beta = Files.readString(new File(basedir, "beta/src/main/java/example/Beta.java").toPath());
+String skipped = Files.readString(new File(basedir, "skipped/src/main/java/example/Skipped.java").toPath());
+if (!alpha.contains("The Class Alpha.") || alpha.contains("Do alpha")) {
+    throw new IllegalStateException("Alpha configuration was not applied: " + alpha);
+}
+if (!beta.contains("The Class Beta.") || !beta.contains("Do beta") || !beta.contains("private Beta()")) {
+    throw new IllegalStateException("Beta configuration was not applied: " + beta);
+}
+if (skipped.contains("/**")) {
+    throw new IllegalStateException("Skipped module was modified: " + skipped);
+}
+context.put("beta", beta);
+context.put("skipped", skipped);
+Files.writeString(new File(basedir, "alpha/src/main/java/example/Direct.java").toPath(),
+    "package example;\npublic class Direct { private int directValue; }\n", new java.nio.file.OpenOption[0]);
+return true;

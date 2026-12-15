@@ -93,7 +93,9 @@ mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc
 ```
 
 The goal scans the configured base directory (by default `${project.basedir}`) recursively for Java files. It modifies
-source files in place; review and commit the resulting source changes as appropriate.
+source files in place; review and commit the resulting source changes as appropriate. A Maven project is required.
+When invoked at a multi-module reactor root, Maven runs the goal separately for each project; declared child module
+directories are excluded from the parent scan so each child is processed with its own configuration and classpath.
 Record declarations are documented as types, with component `@param` tags generated in declaration order. Existing
 comments follow the selected `mode`, just like other type and member documentation.
 
@@ -393,8 +395,9 @@ under `target/classes/META-INF/maven/plugin.xml`. To inspect goal parameters aft
 ```
 
 Unit tests exercise the standalone source-processing engine and its edge cases. Maven Plugin Testing Harness tests
-exercise Mojo parameter injection and generated plugin help. Contributions should include focused regression tests for
-behavior changes and keep this README consistent with the Mojo and descriptor.
+exercise Mojo parameter injection and generated plugin help. `./mvnw verify` also runs Maven Invoker integration tests
+against a multi-module reactor and an individual child. Contributions should include focused regression tests for behavior
+changes and keep this README consistent with the Mojo and descriptor.
 
 ## Additional resources
 
