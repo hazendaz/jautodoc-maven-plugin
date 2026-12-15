@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    SPDX-License-Identifier: EPL-2.0
+    See LICENSE file for details.
+
+    Copyright 2018-2026 hazendaz
+
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+    <profiles>
+        <profile>
+            <id>local-cache</id>
+            <repositories>
+                <repository>
+                    <id>local-cache</id>
+                    <url>@localRepositoryUrl@</url>
+                    <snapshots><enabled>true</enabled></snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>local-cache</id>
+                    <url>@localRepositoryUrl@</url>
+                    <snapshots><enabled>true</enabled></snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+    <activeProfiles>
+        <activeProfile>local-cache</activeProfile>
+    </activeProfiles>
+</settings>

@@ -1,0 +1,14 @@
+import java.nio.file.Files;
+
+for (String module : new String[] { "alpha", "beta", "skipped" }) {
+    String name = module.substring(0, 1).toUpperCase() + module.substring(1);
+    String source = Files.readString(new File(basedir, module + "/src/main/java/example/" + name + ".java").toPath());
+    if (!source.equals(context.get(module))) {
+        throw new IllegalStateException("-Dskip=true modified " + module);
+    }
+    String direct = Files.readString(new File(basedir, "alpha/src/main/java/example/Direct.java").toPath());
+    if (!direct.equals(context.get("direct"))) {
+        throw new IllegalStateException("-Dskip=true modified Direct.java");
+    }
+    return true;
+}

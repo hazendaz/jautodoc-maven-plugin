@@ -28,8 +28,8 @@ The main code is under `src/main/java/com/hazendaz/maven/jautodoc`.
 
 Tests live in `src/test/java`, with source fixtures under `src/test/resources`. `JautodocMojoTest` and
 `HelpMojoTest` use the Maven Plugin Testing Harness. Engine, indentation, and implicit-constructor tests exercise the
-source transformation and file-processing behavior directly. There is no separate `src/it` integration-test suite;
-the harness tests provide the Maven-level integration coverage.
+source transformation and file-processing behavior directly. The Maven Invoker integration test in `src/it` exercises
+real reactor and single-module Maven invocations.
 
 ## Technology stack
 
@@ -68,6 +68,9 @@ Targeted and build commands:
 # Run Mojo and generated-help harness tests
 ./mvnw -Dtest=JautodocMojoTest,HelpMojoTest test
 
+# Run all tests, including the Maven Invoker reactor integration test
+./mvnw verify
+
 # Package the plugin
 ./mvnw package
 
@@ -99,7 +102,8 @@ The `package` lifecycle also runs the POM’s configured descriptor and help-goa
 The unit tests in `src/test/java/com/hazendaz/maven/jautodoc/core` exercise the standalone engine, AST transformations,
 formatting, file writes, and result counts without requiring a Maven project fixture. The Maven Plugin Testing Harness
 tests in `src/test/java/com/hazendaz/maven/jautodoc` inject the actual Mojo and test Maven XML configuration and
-parameter values. `HelpMojoTest` verifies generated goal and parameter help.
+parameter values. `HelpMojoTest` verifies generated goal and parameter help. Maven Invoker tests in `src/it` run during
+`verify`, with test projects and the staged plugin isolated under `target`.
 
 When adding or changing behavior, select the appropriate level and add regression coverage:
 
