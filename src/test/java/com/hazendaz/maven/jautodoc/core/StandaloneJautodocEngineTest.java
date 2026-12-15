@@ -269,6 +269,71 @@ public class StandaloneJautodocEngineTest {
         Assertions.assertTrue(result.contains("New header"), "New header must appear when replaceHeader=true");
     }
 
+    /**
+     * Duplicate Javadocs for a declaration are reduced to one.
+     */
+    @Test
+    void duplicateJavadocs_areRemoved() {
+        final var source = """
+                package p;
+                /** The Foo class. */
+                /** The Foo class. */
+                public class Foo {
+                    /** Runs the task. */
+                    /** Runs the task. */
+                    public void run() {}
+                }
+                """;
+        final var cfg = StandaloneJautodocEngineTest.defaults();
+        cfg.setCommentTypes(false);
+        cfg.setCommentFields(false);
+        cfg.setCommentMethods(false);
+
+        final var result = new StandaloneJautodocEngine(cfg).processSource(source);
+
+        Assertions.assertEquals(1, StandaloneJautodocEngineTest.occurrences(result, "/** The Foo class. */"));
+        Assertions.assertEquals(1, StandaloneJautodocEngineTest.occurrences(result, "/** Runs the task. */"));
+    }
+
+    /**
+     * Repeated leading license headers are reduced to one.
+     */
+    @Test
+    void duplicateLicenseHeaders_areRemoved() {
+        final var header = """
+                /*
+                 * Copyright 2026 Example.
+                 * SPDX-License-Identifier: EPL-2.0
+                 */
+                """;
+        final var source = header + "\n" + header + "\npackage p;\nclass Foo {}\n";
+        final var cfg = StandaloneJautodocEngineTest.defaults();
+        cfg.setCommentTypes(false);
+        cfg.setCommentFields(false);
+        cfg.setCommentMethods(false);
+
+        final var result = new StandaloneJautodocEngine(cfg).processSource(source);
+
+        Assertions.assertEquals(1, StandaloneJautodocEngineTest.occurrences(result, "SPDX-License-Identifier"));
+    }
+
+    /**
+     * Distinct Javadocs are preserved.
+     */
+    @Test
+    void distinctJavadocs_arePreserved() {
+        final var source = "package p;\n/** First description. */\n/** Additional details. */\npublic class Foo {}\n";
+        final var cfg = StandaloneJautodocEngineTest.defaults();
+        cfg.setCommentTypes(false);
+        cfg.setCommentFields(false);
+        cfg.setCommentMethods(false);
+
+        final var result = new StandaloneJautodocEngine(cfg).processSource(source);
+
+        Assertions.assertTrue(result.contains("/** First description. */"));
+        Assertions.assertTrue(result.contains("/** Additional details. */"));
+    }
+
     // =========================================================================
     // Header-only mode
     // =========================================================================
@@ -288,6 +353,18 @@ public class StandaloneJautodocEngineTest {
 
         Assertions.assertTrue(result.contains("Header only"), "Header must be inserted in header-only mode");
         Assertions.assertFalse(result.contains("The Class Y"), "No Javadoc should be generated in header-only mode");
+    }
+
+    /**
+     * Header-only mode leaves duplicate Javadocs unchanged.
+     */
+    @Test
+    void headerOnly_preservesDuplicateJavadocs() {
+        final var source = "package p;\n/** The Foo class. */\n/** The Foo class. */\npublic class Foo {}\n";
+        final var cfg = StandaloneJautodocEngineTest.defaults();
+        cfg.setHeaderOnly(true);
+
+        Assertions.assertEquals(source, new StandaloneJautodocEngine(cfg).processSource(source));
     }
 
     // =========================================================================
@@ -952,6 +1029,26 @@ public class StandaloneJautodocEngineTest {
                     Mockito.eq(StandardCharsets.UTF_8)), Mockito.never());
         }
         Assertions.assertEquals("public class WriteFailure {}\n", Files.readString(writeFailure));
+    }
+
+    /**
+     * Counts occurrences of a literal in a string.
+     *
+     * @param text
+     *            the source text
+     * @param match
+     *            the literal to count
+     *
+     * @return the number of occurrences
+     */
+    private static int occurrences(final String text, final String match) {
+        var count = 0;
+        var offset = 0;
+        while ((offset = text.indexOf(match, offset)) >= 0) {
+            count++;
+            offset += match.length();
+        }
+        return count;
     }
 
     /**

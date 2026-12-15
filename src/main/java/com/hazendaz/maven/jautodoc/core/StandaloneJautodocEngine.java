@@ -6,6 +6,7 @@
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import com.hazendaz.maven.jautodoc.core.internal.DuplicateCommentProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.HeaderProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
 import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
@@ -37,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * Processing order per file:
  * <ol>
  * <li>Read source as UTF-8 text.
- * <li>Apply header logic ({@link HeaderProcessor}).
+ * <li>Remove duplicate comments and apply header logic ({@link DuplicateCommentProcessor}, {@link HeaderProcessor}).
  * <li>Apply Javadoc insertion/replacement ({@link JavaSourceProcessor}).
  * <li>Optionally run the Eclipse JDT formatter ({@link CodeFormatter}).
  * <li>Write back only when the content has changed.
@@ -258,9 +259,9 @@ public final class StandaloneJautodocEngine {
      * @return the string
      */
     private String processSource(final String source, final JavaSourceProcessor sourceProcessor, final Path file) {
-        var result = source;
+        var result = DuplicateCommentProcessor.process(source, !this.config.isHeaderOnly());
 
-        // 1. Header
+        // 1. Duplicate comments and header
         result = HeaderProcessor.process(result, this.config);
 
         // 2. Javadoc
