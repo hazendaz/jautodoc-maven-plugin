@@ -279,7 +279,8 @@ public final class StandaloneJautodocEngine {
         var result = DuplicateCommentProcessor.process(source, !this.config.isHeaderOnly());
 
         // 1. Duplicate comments and header
-        result = HeaderProcessor.process(result, this.config);
+        final var filename = file == null ? "" : file.getFileName().toString();
+        result = HeaderProcessor.process(result, this.config, filename);
 
         // 2. Javadoc
         result = sourceProcessor.process(result, file);
