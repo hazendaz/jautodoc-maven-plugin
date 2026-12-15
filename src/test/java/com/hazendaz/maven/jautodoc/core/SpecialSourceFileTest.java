@@ -17,11 +17,27 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * The Class SpecialSourceFileTest.
+ */
 class SpecialSourceFileTest {
 
+    /** The temp dir. */
     @TempDir
     Path tempDir;
 
+    /**
+     * Instantiates a new special source file test.
+     */
+    SpecialSourceFileTest() {
+    }
+
+    /**
+     * Generates attached documentation and is idempotent.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void generatesAttachedDocumentationAndIsIdempotent() throws Exception {
         final var root = Files.createDirectories(this.tempDir.resolve("src"));
@@ -61,6 +77,12 @@ class SpecialSourceFileTest {
                 .contains("The example package."));
     }
 
+    /**
+     * Preserves existing documentation in every mode.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void preservesExistingDocumentationInEveryMode() throws Exception {
         final var packageInfo = this.tempDir.resolve("package-info.java");
@@ -82,6 +104,12 @@ class SpecialSourceFileTest {
         }
     }
 
+    /**
+     * Respects generation options and existing markdown.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void respectsGenerationOptionsAndExistingMarkdown() throws Exception {
         final var packageInfo = this.tempDir.resolve("package-info.java");
@@ -109,6 +137,12 @@ class SpecialSourceFileTest {
         Assertions.assertEquals(0, engine.process(List.of(packageInfo)).getModifiedCount());
     }
 
+    /**
+     * Header replacement does not overwrite declaration javadocs.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void headerReplacementDoesNotOverwriteDeclarationJavadocs() throws Exception {
         final var packageInfo = this.tempDir.resolve("package-info.java");
@@ -128,6 +162,12 @@ class SpecialSourceFileTest {
         Assertions.assertEquals(0, engine.process(List.of(packageInfo, moduleInfo)).getModifiedCount());
     }
 
+    /**
+     * Markdown documentation is recognized by javadoc.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void markdownDocumentationIsRecognizedByJavadoc() throws Exception {
         final var root = Files.createDirectories(this.tempDir.resolve("src"));
@@ -153,6 +193,14 @@ class SpecialSourceFileTest {
                 .contains("The example package."));
     }
 
+    /**
+     * Run tool.
+     *
+     * @param name
+     *            the name
+     * @param args
+     *            the args
+     */
     private void runTool(final String name, final String... args) {
         final var output = new StringWriter();
         final var tool = ToolProvider.findFirst(name).orElseThrow();

@@ -1021,6 +1021,15 @@ class JautodocMojoTest {
         JautodocMojoTest.assertArchiveReleased(jar);
     }
 
+    /**
+     * Reactor processes special files with each modules configuration.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     void reactorProcessesSpecialFilesWithEachModulesConfiguration(final JautodocMojo mojo) throws Exception {
@@ -1059,6 +1068,12 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(secondModule).contains("The second.module module."));
     }
 
+    /**
+     * Generated descriptor schedules goal for each reactor project.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void generatedDescriptorSchedulesGoalForEachReactorProject() throws Exception {
         try (var stream = JautodocMojo.class.getResourceAsStream("/META-INF/maven/plugin.xml")) {

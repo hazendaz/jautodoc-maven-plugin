@@ -891,6 +891,18 @@ public final class JavaSourceProcessor {
 
         // ---- Type declarations ----
 
+        /**
+         * Document special declaration.
+         *
+         * @param node
+         *            the node
+         * @param existing
+         *            the existing
+         * @param description
+         *            the description
+         *
+         * @return the string
+         */
         private String documentSpecialDeclaration(final ASTNode node, final Javadoc existing,
                 final String description) {
             if (!this.config.isCreateDummyComment() || existing != null || this.hasLeadingJavadoc(node)
@@ -910,6 +922,14 @@ public final class JavaSourceProcessor {
                     .toString();
         }
 
+        /**
+         * Has leading javadoc.
+         *
+         * @param node
+         *            the node
+         *
+         * @return true, if successful
+         */
         private boolean hasLeadingJavadoc(final ASTNode node) {
             final var unit = (CompilationUnit) node.getRoot();
             for (final Object item : unit.getCommentList()) {

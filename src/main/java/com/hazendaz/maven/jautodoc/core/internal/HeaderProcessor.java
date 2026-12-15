@@ -100,6 +100,20 @@ public final class HeaderProcessor {
         return newHeader + lineSeparator + source;
     }
 
+    /**
+     * Is declaration javadoc.
+     *
+     * @param source
+     *            the source
+     * @param config
+     *            the config
+     * @param filename
+     *            the filename
+     * @param commentEnd
+     *            the comment end
+     *
+     * @return true, if successful
+     */
     private static boolean isDeclarationJavadoc(final String source, final JautodocConfiguration config,
             final String filename, final int commentEnd) {
         final var parser = ASTParser.newParser(AST.getJLSLatest());
