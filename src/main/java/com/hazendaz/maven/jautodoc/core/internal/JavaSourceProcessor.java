@@ -454,13 +454,27 @@ public final class JavaSourceProcessor {
                     return true;
                 }
 
+                final var utilityClass = JavaSourceProcessor.isStaticUtilityClass(node);
+                final var superclass = node.getSuperclassType();
+                if (utilityClass && superclass != null) {
+                    final var throwable = node.getAST().resolveWellKnownType("java.lang.Throwable");
+                    if (throwable == null) {
+                        JavaSourceProcessor.this.warningHandler.accept("Skipping constructor for "
+                                + node.getName().getIdentifier() + " in " + unitName
+                                + ": java.lang.Throwable cannot be resolved; check the source-analysis classpath");
+                        return true;
+                    }
+                    if (superclass.resolveBinding().isAssignmentCompatible(throwable)) {
+                        return true;
+                    }
+                }
+
                 final var ast = node.getAST();
                 final var constructor = ast.newMethodDeclaration();
                 constructor.setConstructor(true);
                 constructor.setName(ast.newSimpleName(node.getName().getIdentifier()));
                 constructor.setBody(ast.newBlock());
                 final var modifiers = node.getModifiers();
-                final var utilityClass = JavaSourceProcessor.isStaticUtilityClass(node);
                 if (utilityClass) {
                     constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PRIVATE_KEYWORD));
                     constructor.getBody().statements().add(rewrite.createStringPlaceholder(

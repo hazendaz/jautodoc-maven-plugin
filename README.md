@@ -78,8 +78,9 @@ using the project's compile classpath and configured main and test source roots,
 do not process sources inside declared child modules; each module uses its own dependencies and source roots.
 
 For a final class with at least one declared field or method, all fields and methods static, and no instance
-initializer, the generated constructor is private and includes a comment discouraging instantiation. Empty final
-classes retain their ordinary implicit-constructor visibility.
+initializer, the generated constructor is private and includes a comment discouraging instantiation. Throwable
+subclasses matching these criteria retain their implicit constructors instead. Empty final classes retain their ordinary
+implicit-constructor visibility.
 
 Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
 precede fields, the last field takes precedence; existing declarations are never reordered.
