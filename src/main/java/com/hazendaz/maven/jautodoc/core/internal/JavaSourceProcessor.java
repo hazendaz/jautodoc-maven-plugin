@@ -575,13 +575,32 @@ public final class JavaSourceProcessor {
      */
     private static boolean hasLombokConstructor(final TypeDeclaration node, final CompilationUnit cu) {
         for (final Object modifier : node.modifiers()) {
-            if (modifier instanceof Annotation annotation
-                    && JavaSourceProcessor.isLombokConstructorAnnotation(annotation, cu)
-                    && !JavaSourceProcessor.isLombokConstructorDisabled(annotation)) {
-                return true;
+            if (modifier instanceof Annotation annotation) {
+                if (JavaSourceProcessor.isLombokBuilderOrValueAnnotation(annotation, cu)
+                        || (JavaSourceProcessor.isLombokConstructorAnnotation(annotation, cu)
+                                && !JavaSourceProcessor.isLombokConstructorDisabled(annotation))) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    /**
+     * Is lombok builder or value annotation.
+     *
+     * @param annotation
+     *            the annotation
+     * @param cu
+     *            the cu
+     *
+     * @return true, if successful
+     */
+    private static boolean isLombokBuilderOrValueAnnotation(final Annotation annotation, final CompilationUnit cu) {
+        final var name = annotation.getTypeName().getFullyQualifiedName();
+        final var simpleName = name.substring(name.lastIndexOf('.') + 1);
+        return Set.of("Builder", "Value").contains(simpleName)
+                && JavaSourceProcessor.isLombokAnnotation(annotation, cu, "lombok", simpleName);
     }
 
     /**
@@ -605,6 +624,26 @@ public final class JavaSourceProcessor {
         } else {
             return false;
         }
+        return JavaSourceProcessor.isLombokAnnotation(annotation, cu, packageName, simpleName);
+    }
+
+    /**
+     * Is lombok annotation.
+     *
+     * @param annotation
+     *            the annotation
+     * @param cu
+     *            the cu
+     * @param packageName
+     *            the lombok package
+     * @param simpleName
+     *            the annotation name
+     *
+     * @return true, if successful
+     */
+    private static boolean isLombokAnnotation(final Annotation annotation, final CompilationUnit cu,
+            final String packageName, final String simpleName) {
+        final var name = annotation.getTypeName().getFullyQualifiedName();
         final var qualifiedName = packageName + "." + simpleName;
         final var binding = annotation.resolveTypeBinding();
         if (binding != null && !binding.isRecovered()) {

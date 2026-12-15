@@ -397,6 +397,76 @@ class ImplicitConstructorTest {
     }
 
     /**
+     * Leaves builder and value construction to lombok.
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    void leavesLombokBuilderAndValueConstructionToLombok() throws Exception {
+        final var source = """
+                import lombok.Builder;
+                import lombok.Value;
+
+                @Builder
+                class ImportedBuilder {
+                    int value;
+                }
+                @Value
+                class ImportedValue {
+                    final int value;
+                }
+                @lombok.Builder
+                class QualifiedBuilder {
+                    int value;
+                }
+                @lombok.Value
+                class QualifiedValue {
+                    final int value;
+                }
+                final class OrdinaryUtility {
+                    static void run() {}
+                }
+                """;
+        final var engine = new StandaloneJautodocEngine(enabled());
+        final var result = engine.processSource(source);
+        final var declarations = declarationsByType(result);
+        for (final var name : List.of("ImportedBuilder", "ImportedValue", "QualifiedBuilder", "QualifiedValue")) {
+            Assertions.assertFalse(declarations.get(name).contains("constructor:" + name), name);
+        }
+        Assertions.assertTrue(declarations.get("OrdinaryUtility").contains("constructor:OrdinaryUtility"));
+        Assertions.assertTrue(result.contains("private OrdinaryUtility()"), result);
+
+        final var file = this.tempDir.resolve("Constructions.java");
+        Files.writeString(file, result);
+        final var lombokJar = Path
+                .of(lombok.NoArgsConstructor.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                .toString();
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0,
+                ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d", this.tempDir.toString(),
+                        "-classpath", lombokJar, "-processorpath", lombokJar, "-processor",
+                        "lombok.launch.AnnotationProcessorHider$AnnotationProcessor", file.toString()),
+                diagnostics.toString(StandardCharsets.UTF_8));
+        try (var loader = new URLClassLoader(new URL[] { this.tempDir.toUri().toURL() })) {
+            for (final var name : List.of("ImportedBuilder", "QualifiedBuilder")) {
+                final var type = loader.loadClass(name);
+                Assertions.assertEquals(1, type.getDeclaredConstructors().length, name);
+                Assertions.assertNotNull(type.getDeclaredConstructor(int.class), name);
+                Assertions.assertNotNull(type.getDeclaredMethod("builder"), name);
+            }
+            for (final var name : List.of("ImportedValue", "QualifiedValue")) {
+                final var type = loader.loadClass(name);
+                final var constructor = type.getDeclaredConstructor(int.class);
+                Assertions.assertTrue(java.lang.reflect.Modifier.isPublic(constructor.getModifiers()), name);
+                Assertions.assertNotNull(type.getDeclaredMethod("getValue"), name);
+            }
+            Assertions.assertTrue(java.lang.reflect.Modifier
+                    .isPrivate(loader.loadClass("OrdinaryUtility").getDeclaredConstructor().getModifiers()));
+        }
+    }
+
+    /**
      * Leaves utility class constructors to lombok.
      *
      * @throws Exception
