@@ -68,7 +68,7 @@
         <java.test.release.version>25</java.test.release.version>
 
         <!-- Jacoco minimum code coverage -->
-        <jacoco.minimum.coverage>0.64</jacoco.minimum.coverage>
+        <jacoco.minimum.coverage>0.69</jacoco.minimum.coverage>
 
         <!-- Dependencies -->
         <commons-logging.version>1.4.0</commons-logging.version>
