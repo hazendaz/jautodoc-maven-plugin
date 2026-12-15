@@ -6,6 +6,8 @@
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import com.hazendaz.maven.jautodoc.core.internal.JavaSourceProcessor;
+
 import java.io.ByteArrayOutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -202,6 +204,114 @@ class ImplicitConstructorTest {
         final var diagnostics = new ByteArrayOutputStream();
         Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
                 this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void leavesStaticOnlyThrowableSubclassesInstantiable() throws Exception {
+        final var source = """
+                package fixtures;
+                public class Cases {
+                    public static final class Checked extends Exception {
+                        private static final long serialVersionUID = 1L;
+                    }
+                    public static final class Unchecked extends RuntimeException {
+                        private static final long serialVersionUID = 1L;
+                    }
+                    public static final class Failure extends Error {
+                        private static final long serialVersionUID = 1L;
+                    }
+                    public static final class Direct extends Throwable {
+                        private static final long serialVersionUID = 1L;
+                    }
+                    public static class Base extends RuntimeException {
+                        public Base() {}
+                    }
+                    public static final class Indirect extends Base {
+                        private static final long serialVersionUID = 1L;
+                    }
+                    public static class ExceptionLike {}
+                    public static final class Utility extends ExceptionLike {
+                        public static final int VALUE = 1;
+                    }
+                }
+                """;
+        final var engine = new StandaloneJautodocEngine(enabled());
+        final var result = engine.processSource(source);
+        final var declarations = declarationsByType(result);
+        for (final var name : List.of("Checked", "Unchecked", "Failure", "Direct", "Indirect")) {
+            Assertions.assertFalse(declarations.get(name).contains("constructor:" + name), name + "\n" + result);
+        }
+        Assertions.assertTrue(result.contains("private Utility()"), result);
+        Assertions.assertEquals(result, engine.processSource(result));
+
+        final var cases = this.tempDir.resolve("Cases.java");
+        final var client = this.tempDir.resolve("Client.java");
+        Files.writeString(cases, result);
+        Files.writeString(client, """
+                package client;
+                import fixtures.Cases;
+                public class Client {
+                    public static int exercise() {
+                        int caught = 0;
+                        try { throw new Cases.Checked(); } catch (Cases.Checked e) { caught++; }
+                        try { throw new Cases.Unchecked(); } catch (Cases.Unchecked e) { caught++; }
+                        try { throw new Cases.Failure(); } catch (Cases.Failure e) { caught++; }
+                        try { throw new Cases.Direct(); } catch (Cases.Direct e) { caught++; }
+                        try { throw new Cases.Indirect(); } catch (Cases.Indirect e) { caught++; }
+                        return caught;
+                    }
+                }
+                """);
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions
+                .assertEquals(
+                        0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                                this.tempDir.toString(), cases.toString(), client.toString()),
+                        diagnostics.toString(StandardCharsets.UTF_8));
+        try (var loader = new URLClassLoader(new URL[] { this.tempDir.toUri().toURL() })) {
+            Assertions.assertEquals(5, loader.loadClass("client.Client").getMethod("exercise").invoke(null));
+            for (final var name : List.of("Checked", "Unchecked", "Failure", "Direct", "Indirect")) {
+                final var type = loader.loadClass("fixtures.Cases$" + name);
+                Assertions.assertTrue(Throwable.class.isAssignableFrom(type), name);
+                Assertions.assertTrue(java.lang.reflect.Modifier.isPublic(type.getConstructor().getModifiers()), name);
+            }
+        }
+    }
+
+    @Test
+    void recognizesThrowableAncestorsInSourceRootsAndClasspath() throws Exception {
+        final var root = Files.createDirectories(this.tempDir.resolve("sources/base"));
+        final var base = root.resolve("BaseFailure.java");
+        Files.writeString(base, """
+                package base;
+                public class BaseFailure extends RuntimeException {}
+                """);
+        final var source = """
+                package derived;
+                public final class Child extends base.BaseFailure {
+                    private static final long serialVersionUID = 1L;
+                }
+                """;
+        final var child = this.tempDir.resolve("sources/derived/Child.java");
+        Files.createDirectories(child.getParent());
+        Files.writeString(child, source);
+        final var binaryChild = this.tempDir.resolve("binary/derived/Child.java");
+        Files.createDirectories(binaryChild.getParent());
+        Files.writeString(binaryChild, source);
+        final var classes = Files.createDirectories(this.tempDir.resolve("classes"));
+        final var diagnostics = new ByteArrayOutputStream();
+        Assertions.assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, diagnostics, "-d",
+                classes.toString(), base.toString()), diagnostics.toString(StandardCharsets.UTF_8));
+
+        final List<String> warnings = new ArrayList<>();
+        final var sourceProcessor = new JavaSourceProcessor(enabled(), List.of(),
+                List.of(this.tempDir.resolve("sources").toString()), List.of(), warnings::add);
+        final var binaryProcessor = new JavaSourceProcessor(enabled(), List.of(classes.toString()), warnings::add);
+        for (final var result : List.of(sourceProcessor.process(source, child),
+                binaryProcessor.process(source, binaryChild))) {
+            Assertions.assertFalse(declarationsByType(result).get("Child").contains("constructor:Child"), result);
+        }
+        Assertions.assertTrue(warnings.isEmpty(), warnings.toString());
     }
 
     /**
