@@ -206,6 +206,12 @@ class ImplicitConstructorTest {
                 this.tempDir.toString(), file.toString()), diagnostics.toString(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Leaves static only throwable subclasses instantiable.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void leavesStaticOnlyThrowableSubclassesInstantiable() throws Exception {
         final var source = """
@@ -278,6 +284,12 @@ class ImplicitConstructorTest {
         }
     }
 
+    /**
+     * Recognizes throwable ancestors in source roots and classpath.
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     void recognizesThrowableAncestorsInSourceRootsAndClasspath() throws Exception {
         final var root = Files.createDirectories(this.tempDir.resolve("sources/base"));
