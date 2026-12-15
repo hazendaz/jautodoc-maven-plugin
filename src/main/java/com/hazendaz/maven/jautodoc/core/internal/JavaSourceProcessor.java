@@ -197,6 +197,12 @@ public final class JavaSourceProcessor {
         final var parser = ASTParser.newParser(AST.getJLSLatest());
         parser.setSource(source.toCharArray());
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        final var filename = file == null ? "" : file.getFileName().toString();
+        final var packageInfo = "package-info.java".equals(filename);
+        final var moduleInfo = "module-info.java".equals(filename);
+        if (packageInfo || moduleInfo) {
+            parser.setUnitName(filename);
+        }
 
         final Map<String, String> options = JavaCore.getOptions();
         final var javaVersion = JavaSourceProcessor
@@ -208,6 +214,21 @@ public final class JavaSourceProcessor {
         parser.setCompilerOptions(options);
 
         final var cu = (CompilationUnit) parser.createAST(null);
+        if (packageInfo || moduleInfo) {
+            final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(),
+                    Set.of(), false);
+            if (packageInfo && cu.getPackage() != null) {
+                final var declaration = cu.getPackage();
+                return visitor.documentSpecialDeclaration(declaration, declaration.getJavadoc(),
+                        "The " + declaration.getName().getFullyQualifiedName() + " package.");
+            }
+            if (moduleInfo && cu.getModule() != null) {
+                final var declaration = cu.getModule();
+                return visitor.documentSpecialDeclaration(declaration, declaration.getJavadoc(),
+                        "The " + declaration.getName().getFullyQualifiedName() + " module.");
+            }
+            return source;
+        }
         final var hasRecordConstructor = new boolean[1];
         cu.accept(new ASTVisitor() {
             @Override
@@ -869,6 +890,40 @@ public final class JavaSourceProcessor {
         }
 
         // ---- Type declarations ----
+
+        private String documentSpecialDeclaration(final ASTNode node, final Javadoc existing,
+                final String description) {
+            if (!this.config.isCreateDummyComment() || existing != null || this.hasLeadingJavadoc(node)
+                    || (this.supportsMarkdownComments()
+                            && MarkdownJavadoc.find(this.source, node.getStartPosition()) != null)) {
+                return this.source;
+            }
+            final var desc = this.config.isAddTodoForAutodoc() ? "TODO " + description : description;
+            final var indent = this.formatting.indent(node);
+            final var text = this.buildJavadocText(desc, List.of(), indent, false, this.config.isUseMarkdown());
+            final var offset = this.lineStartOffset(node.getStartPosition());
+            if (this.source.substring(offset, node.getStartPosition()).isBlank()) {
+                return new StringBuilder(this.source).insert(offset, text + this.lineSeparator).toString();
+            }
+            return new StringBuilder(this.source)
+                    .insert(node.getStartPosition(), this.lineSeparator + text + this.lineSeparator + indent)
+                    .toString();
+        }
+
+        private boolean hasLeadingJavadoc(final ASTNode node) {
+            final var unit = (CompilationUnit) node.getRoot();
+            for (final Object item : unit.getCommentList()) {
+                if (item instanceof Javadoc comment) {
+                    final var start = comment.getStartPosition();
+                    final var end = start + comment.getLength();
+                    if (start == node.getStartPosition() || (end <= node.getStartPosition()
+                            && this.source.substring(end, node.getStartPosition()).isBlank())) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         @Override
         public boolean visit(final TypeDeclaration node) {

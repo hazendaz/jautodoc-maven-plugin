@@ -8,6 +8,15 @@ package com.hazendaz.maven.jautodoc.core.internal;
 
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 
+import java.util.Map;
+
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.Javadoc;
+
 /**
  * Handles file-header insertion and replacement without requiring an Eclipse workspace.
  * <p>
@@ -39,6 +48,22 @@ public final class HeaderProcessor {
      * @return the source text with header applied; identical to the input when no action is needed
      */
     public static String process(final String source, final JautodocConfiguration config) {
+        return HeaderProcessor.process(source, config, "");
+    }
+
+    /**
+     * Processes a header, optionally preserving a leading package or module Javadoc.
+     *
+     * @param source
+     *            the source text
+     * @param config
+     *            the configuration
+     * @param filename
+     *            the source filename
+     *
+     * @return the source with the header applied
+     */
+    public static String process(final String source, final JautodocConfiguration config, final String filename) {
         if (!config.isAddHeader() || config.getHeaderText() == null || config.getHeaderText().isBlank()) {
             return source;
         }
@@ -48,6 +73,10 @@ public final class HeaderProcessor {
         final var existingEnd = HeaderProcessor.findExistingHeaderEnd(source);
 
         if (existingEnd >= 0) {
+            if (("package-info.java".equals(filename) || "module-info.java".equals(filename))
+                    && HeaderProcessor.isDeclarationJavadoc(source, config, filename, existingEnd)) {
+                return newHeader + lineSeparator + source;
+            }
             if (!config.isReplaceHeader()) {
                 return source; // keep existing header
             }
@@ -69,6 +98,31 @@ public final class HeaderProcessor {
 
         // No existing header - prepend
         return newHeader + lineSeparator + source;
+    }
+
+    private static boolean isDeclarationJavadoc(final String source, final JautodocConfiguration config,
+            final String filename, final int commentEnd) {
+        final var parser = ASTParser.newParser(AST.getJLSLatest());
+        parser.setSource(source.toCharArray());
+        parser.setUnitName(filename);
+        final Map<String, String> options = JavaCore.getOptions();
+        final var level = Integer.toString(JavaSourceProcessor.parserLanguageLevel(config.getJavaLanguageLevel()));
+        options.put(JavaCore.COMPILER_SOURCE, level);
+        options.put(JavaCore.COMPILER_COMPLIANCE, level);
+        parser.setCompilerOptions(options);
+        final var unit = (CompilationUnit) parser.createAST(null);
+        final ASTNode declaration = unit.getModule() != null ? unit.getModule() : unit.getPackage();
+        if (declaration == null) {
+            return false;
+        }
+        for (final Object item : unit.getCommentList()) {
+            if (item instanceof Javadoc comment && comment.getStartPosition() + comment.getLength() == commentEnd) {
+                final var start = declaration.getStartPosition();
+                return comment.getStartPosition() == start
+                        || (commentEnd <= start && source.substring(commentEnd, start).isBlank());
+            }
+        }
+        return false;
     }
 
     // -------------------------------------------------------------------------

@@ -99,6 +99,12 @@ directories are excluded from the parent scan so each child is processed with it
 Record declarations are documented as types, with component `@param` tags generated in declaration order. Existing
 comments follow the selected `mode`, just like other type and member documentation.
 
+For `package-info.java` and `module-info.java`, the goal adds missing package or module documentation before any
+annotations. Existing documentation is preserved in every mode, including `replace`. These comments are independent
+of type/member and visibility filters; `createDummyComment`, `addTodoForAutodoc`, `useMarkdown`, and `headerOnly`
+apply. In a reactor, each child module processes its own files with its own settings; run the goal in the relevant
+module or across the reactor from its root.
+
 ### Common configurations
 
 Generate TODO-prefixed comments for public members, omit package/protected/private members and getter/setter methods,

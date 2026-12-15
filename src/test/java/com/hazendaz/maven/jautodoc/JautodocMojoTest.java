@@ -8,6 +8,7 @@ package com.hazendaz.maven.jautodoc;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -37,6 +38,7 @@ import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
+import org.apache.maven.plugin.descriptor.PluginDescriptorBuilder;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -1017,6 +1019,56 @@ class JautodocMojoTest {
         Assertions.assertTrue(Files.readString(source).contains("Child()"), Files.readString(source));
         Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
         JautodocMojoTest.assertArchiveReleased(jar);
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void reactorProcessesSpecialFilesWithEachModulesConfiguration(final JautodocMojo mojo) throws Exception {
+        final var first = Files.createDirectories(this.tempDir.resolve("first"));
+        final var second = Files.createDirectories(this.tempDir.resolve("second"));
+        final var firstRoot = Files.createDirectories(first.resolve("custom/sources"));
+        final var secondRoot = Files.createDirectories(second.resolve("different/java"));
+        final var firstPackage = firstRoot.resolve("package-info.java");
+        final var firstModule = firstRoot.resolve("module-info.java");
+        final var secondPackage = secondRoot.resolve("package-info.java");
+        final var secondModule = secondRoot.resolve("module-info.java");
+        Files.writeString(firstPackage, "package first;\n");
+        Files.writeString(firstModule, "module first.module {}\n");
+        Files.writeString(secondPackage, "package second;\n");
+        Files.writeString(secondModule, "module second.module {}\n");
+
+        final var parent = new MavenProject();
+        parent.getModel().addModule("first");
+        parent.getModel().addModule("second");
+        JautodocMojoTest.setField(mojo, "project", parent);
+        JautodocMojoTest.setField(mojo, "basedir", this.tempDir.toFile());
+        mojo.execute();
+        Assertions.assertEquals("package first;\n", Files.readString(firstPackage));
+        Assertions.assertEquals("module second.module {}\n", Files.readString(secondModule));
+
+        for (final var module : List.of(first, second)) {
+            final var project = new MavenProject();
+            project.addCompileSourceRoot(module.equals(first) ? firstRoot.toString() : secondRoot.toString());
+            JautodocMojoTest.setField(mojo, "project", project);
+            JautodocMojoTest.setField(mojo, "basedir", module.toFile());
+            mojo.execute();
+        }
+        Assertions.assertTrue(Files.readString(firstPackage).contains("The first package."));
+        Assertions.assertTrue(Files.readString(firstModule).contains("The first.module module."));
+        Assertions.assertTrue(Files.readString(secondPackage).contains("The second package."));
+        Assertions.assertTrue(Files.readString(secondModule).contains("The second.module module."));
+    }
+
+    @Test
+    void generatedDescriptorSchedulesGoalForEachReactorProject() throws Exception {
+        try (var stream = JautodocMojo.class.getResourceAsStream("/META-INF/maven/plugin.xml")) {
+            Assertions.assertNotNull(stream);
+            final var descriptor = new PluginDescriptorBuilder()
+                    .build(new InputStreamReader(stream, StandardCharsets.UTF_8)).getMojo("jautodoc");
+            Assertions.assertNotNull(descriptor);
+            Assertions.assertTrue(descriptor.isProjectRequired());
+            Assertions.assertFalse(descriptor.isAggregator());
+        }
     }
 
     /**
