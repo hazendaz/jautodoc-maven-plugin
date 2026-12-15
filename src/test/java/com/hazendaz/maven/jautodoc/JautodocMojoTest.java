@@ -961,6 +961,9 @@ class JautodocMojoTest {
         Assertions.assertFalse(result.contains("RuntimeScoped()"), result);
         Assertions.assertTrue(Files.readString(test).contains("Derived()"), Files.readString(test));
         Mockito.verify(log).warn(Mockito.contains("superclass external.RuntimeBase cannot be resolved"));
+        for (final var jar : List.of(transitiveJar, providedJar, systemJar, runtimeJar)) {
+            JautodocMojoTest.assertArchiveReleased(jar);
+        }
     }
 
     /**
@@ -1004,6 +1007,73 @@ class JautodocMojoTest {
         mojo.execute();
         Assertions.assertTrue(Files.readString(source).contains("Child()"), Files.readString(source));
         Mockito.verify(log, Mockito.never()).warn(Mockito.anyString());
+        JautodocMojoTest.assertArchiveReleased(jar);
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void releasesClasspathWhenConstructorWarningHandlerFails(final JautodocMojo mojo) throws Exception {
+        final var sources = Files.createDirectories(this.tempDir.resolve("sources"));
+        Files.writeString(sources.resolve("Child.java"), "class Child extends external.MissingBase {}\n");
+        final var jar = this.makeExternalJar("OtherBase", "public OtherBase() {}");
+        final var project = new MavenProject();
+        final var build = new Build();
+        build.setOutputDirectory(this.tempDir.resolve("target/classes").toString());
+        project.setBuild(build);
+        project.setArtifacts(Set.of(JautodocMojoTest.artifact("other", Artifact.SCOPE_COMPILE, jar)));
+        final var log = Mockito.mock(Logger.class);
+        Mockito.doThrow(new IllegalStateException("warning failed")).when(log)
+                .warn(Mockito.contains("superclass external.MissingBase cannot be resolved"));
+        JautodocMojoTest.setField(mojo, "logger", log);
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", sources.toFile());
+
+        mojo.execute();
+
+        Mockito.verify(log).warn(Mockito.contains("superclass external.MissingBase cannot be resolved"));
+        JautodocMojoTest.assertArchiveReleased(jar);
+    }
+
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void releasesClasspathAfterResolvingRecordConstructor(final JautodocMojo mojo) throws Exception {
+        final var sources = Files.createDirectories(this.tempDir.resolve("sources"));
+        final var source = sources.resolve("Example.java");
+        Files.writeString(source, "record Example(external.Base value) { Example {} }\n");
+        final var jar = this.makeExternalJar("Base", "public Base() {}");
+        final var project = new MavenProject();
+        final var build = new Build();
+        build.setOutputDirectory(this.tempDir.resolve("target/classes").toString());
+        project.setBuild(build);
+        project.setArtifacts(Set.of(JautodocMojoTest.artifact("base", Artifact.SCOPE_COMPILE, jar)));
+        JautodocMojoTest.setField(mojo, "project", project);
+        JautodocMojoTest.setField(mojo, "basedir", sources.toFile());
+
+        mojo.execute();
+
+        Assertions.assertTrue(Files.readString(source).contains("@param value"), Files.readString(source));
+        JautodocMojoTest.assertArchiveReleased(jar);
+    }
+
+    private static void assertArchiveReleased(final Path jar) throws IOException {
+        final var descriptors = Path.of("/proc/self/fd");
+        if (Files.isDirectory(descriptors)) {
+            try (var entries = Files.list(descriptors)) {
+                for (final var entry : entries.toList()) {
+                    try {
+                        Assertions.assertNotEquals(jar.toAbsolutePath(), Files.readSymbolicLink(entry),
+                                "Archive still has an open file descriptor");
+                    } catch (final NoSuchFileException e) {
+                        // Another thread may have closed a descriptor while it was being listed.
+                    }
+                }
+            }
+        }
+        final var moved = jar.resolveSibling(jar.getFileName() + ".moved");
+        Files.move(jar, moved);
+        Files.move(moved, jar);
     }
 
     private Path makeExternalJar(final String name, final String constructor) throws IOException {

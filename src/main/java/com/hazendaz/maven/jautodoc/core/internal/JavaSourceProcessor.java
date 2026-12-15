@@ -206,7 +206,7 @@ public final class JavaSourceProcessor {
         new SourceFormatting(this.config).configure(options);
         parser.setCompilerOptions(options);
 
-        var cu = (CompilationUnit) parser.createAST(null);
+        final var cu = (CompilationUnit) parser.createAST(null);
         final var hasRecordConstructor = new boolean[1];
         cu.accept(new ASTVisitor() {
             @Override
@@ -217,37 +217,26 @@ public final class JavaSourceProcessor {
                 return true;
             }
         });
+        final String initialDocumentation;
         if (hasRecordConstructor[0] && this.config.isCommentMethods()) {
             final var root = JavaSourceProcessor.sourceRoot(cu, file);
             final var unitName = root == null ? "Source.java"
                     : root.relativize(file.toAbsolutePath().normalize()).toString();
-            parser.setSource(source.toCharArray());
             parser.setUnitName(unitName);
             this.configureBindings(parser, root, file);
             parser.setCompilerOptions(options);
-            cu = (CompilationUnit) parser.createAST(null);
+            initialDocumentation = ResolvedAst.process(parser, source, unitName, options,
+                    resolved -> this.document(source, generatedConstructorOffsets, resolved));
+        } else {
+            initialDocumentation = this.document(source, generatedConstructorOffsets, cu);
         }
 
-        // Pre-build field-name → existing-Javadoc-text map for getterSetterFromField feature
-        final var fieldJavadocMap = this.buildFieldJavadocMap(cu, source);
-
-        final List<JavadocEdit> edits = new ArrayList<>();
-        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits,
-                generatedConstructorOffsets, false));
-
-        // Apply in descending offset order to preserve positions
-        edits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
-
-        final var sb = new StringBuilder(source);
-        for (final JavadocEdit edit : edits) {
-            sb.replace(edit.offset, edit.offset + edit.length, edit.text);
-        }
-        var documented = sb.toString();
+        var documented = initialDocumentation;
         if (this.config.getMode() == JautodocMode.COMPLETE) {
-            parser.setSource(documented.toCharArray());
-            // createAST resets the parser's compiler options.
-            parser.setCompilerOptions(options);
-            final var completedUnit = (CompilationUnit) parser.createAST(null);
+            final var completionParser = ASTParser.newParser(AST.getJLSLatest());
+            completionParser.setSource(documented.toCharArray());
+            completionParser.setCompilerOptions(options);
+            final var completedUnit = (CompilationUnit) completionParser.createAST(null);
             final List<JavadocEdit> orderingEdits = new ArrayList<>();
             completedUnit.accept(new JavadocVisitor(documented, this.config, this.generator, Map.of(), orderingEdits,
                     Set.of(), true));
@@ -266,6 +255,25 @@ public final class JavaSourceProcessor {
             return this.generateImplicitConstructors(documented, options, root, unitName, file);
         }
         return documented;
+    }
+
+    private String document(final String source, final Set<Integer> generatedConstructorOffsets,
+            final CompilationUnit cu) {
+        // Pre-build field-name → existing-Javadoc-text map for getterSetterFromField feature
+        final var fieldJavadocMap = this.buildFieldJavadocMap(cu, source);
+
+        final List<JavadocEdit> edits = new ArrayList<>();
+        cu.accept(new JavadocVisitor(source, this.config, this.generator, fieldJavadocMap, edits,
+                generatedConstructorOffsets, false));
+
+        // Apply in descending offset order to preserve positions
+        edits.sort(Comparator.comparingInt((final JavadocEdit e) -> e.offset).reversed());
+
+        final var sb = new StringBuilder(source);
+        for (final JavadocEdit edit : edits) {
+            sb.replace(edit.offset, edit.offset + edit.length, edit.text);
+        }
+        return sb.toString();
     }
 
     /**
@@ -360,17 +368,20 @@ public final class JavaSourceProcessor {
      *
      * @return the string
      */
-    // JDT exposes these structural child lists as raw Lists; the inserted node types match each list's property.
-    @SuppressWarnings("unchecked")
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
             final Path sourceRoot, final String unitName, final Path file) {
         final var parser = ASTParser.newParser(AST.getJLSLatest());
-        parser.setSource(source.toCharArray());
-        parser.setKind(ASTParser.K_COMPILATION_UNIT);
         parser.setUnitName(unitName);
         this.configureBindings(parser, sourceRoot, file);
         parser.setCompilerOptions(options);
-        final var cu = (CompilationUnit) parser.createAST(null);
+        return ResolvedAst.process(parser, source, unitName, options,
+                cu -> this.generateImplicitConstructors(source, options, unitName, cu));
+    }
+
+    // JDT exposes these structural child lists as raw Lists; the inserted node types match each list's property.
+    @SuppressWarnings("unchecked")
+    private String generateImplicitConstructors(final String source, final Map<String, String> options,
+            final String unitName, final CompilationUnit cu) {
         final var rewrite = ASTRewrite.create(cu.getAST());
         final List<ITrackedNodePosition> generatedUtilityConstructors = new ArrayList<>();
         final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(),
