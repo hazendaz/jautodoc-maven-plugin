@@ -40,14 +40,16 @@ class SpecialSourceFileTest {
      */
     @Test
     void generatesAttachedDocumentationAndIsIdempotent() throws Exception {
+        final var nl = System.lineSeparator();
         final var root = Files.createDirectories(this.tempDir.resolve("src"));
         final var pkg = Files.createDirectories(root.resolve("example"));
         final var packageInfo = pkg.resolve("package-info.java");
         final var moduleInfo = root.resolve("module-info.java");
         final var type = pkg.resolve("Example.java");
-        Files.writeString(packageInfo, "/* License */\r\n@Deprecated\r\npackage example;\r\n");
-        Files.writeString(moduleInfo, "@Deprecated\nopen module example.module {\n    exports example;\n}\n");
-        Files.writeString(type, "package example;\n/** Example type. */\npublic class Example {}\n");
+        Files.writeString(packageInfo, "/* License */" + nl + "@Deprecated" + nl + "package example;" + nl);
+        Files.writeString(moduleInfo,
+                "@Deprecated" + nl + "open module example.module {" + nl + "    exports example;" + nl + "}" + nl);
+        Files.writeString(type, "package example;" + nl + "/** Example type. */" + nl + "public class Example {}" + nl);
         final var config = new JautodocConfiguration();
         config.setGenerateImplicitConstructors(true);
         final var engine = new StandaloneJautodocEngine(config);
@@ -57,11 +59,10 @@ class SpecialSourceFileTest {
         Assertions.assertEquals(0, result.getFailCount());
         final var packageSource = Files.readString(packageInfo);
         final var moduleSource = Files.readString(moduleInfo);
-        Assertions.assertEquals(
-                "/* License */\r\n/**\r\n * The example package.\r\n */\r\n" + "@Deprecated\r\npackage example;\r\n",
-                packageSource);
-        Assertions.assertEquals("/**\n * The example.module module.\n */\n"
-                + "@Deprecated\nopen module example.module {\n    exports example;\n}\n", moduleSource);
+        Assertions.assertEquals(String.join(nl, "/* License */", "/**", " * The example package.", " */", "@Deprecated",
+                "package example;", ""), packageSource);
+        Assertions.assertEquals(String.join(nl, "/**", " * The example.module module.", " */", "@Deprecated",
+                "open module example.module {", "    exports example;", "}", ""), moduleSource);
         Assertions.assertEquals(0, engine.process(List.of(packageInfo, moduleInfo)).getModifiedCount());
         Assertions.assertEquals(packageSource, Files.readString(packageInfo));
         Assertions.assertEquals(moduleSource, Files.readString(moduleInfo));
