@@ -90,6 +90,7 @@ public final class JavaSourceProcessor {
     private final List<String> classpath;
     /** Maven's main and test source roots. */
     private final List<Path> mainRoots;
+    /** The test roots. */
     private final List<Path> testRoots;
     /** The constructor warning handler. */
     private final Consumer<String> warningHandler;
@@ -257,6 +258,18 @@ public final class JavaSourceProcessor {
         return documented;
     }
 
+    /**
+     * Document.
+     *
+     * @param source
+     *            the source
+     * @param generatedConstructorOffsets
+     *            the generated constructor offsets
+     * @param cu
+     *            the cu
+     *
+     * @return the string
+     */
     private String document(final String source, final Set<Integer> generatedConstructorOffsets,
             final CompilationUnit cu) {
         // Pre-build field-name → existing-Javadoc-text map for getterSetterFromField feature
@@ -334,11 +347,29 @@ public final class JavaSourceProcessor {
         return root;
     }
 
+    /**
+     * Existing roots.
+     *
+     * @param roots
+     *            the roots
+     *
+     * @return the list
+     */
     private static List<Path> existingRoots(final List<String> roots) {
         return roots.stream().map(Path::of).map(path -> path.toAbsolutePath().normalize()).filter(Files::isDirectory)
                 .distinct().toList();
     }
 
+    /**
+     * Configure bindings.
+     *
+     * @param parser
+     *            the parser
+     * @param inferredRoot
+     *            the inferred root
+     * @param file
+     *            the file
+     */
     private void configureBindings(final ASTParser parser, final Path inferredRoot, final Path file) {
         final var roots = new java.util.LinkedHashSet<>(this.mainRoots);
         if (file != null && this.testRoots.stream().anyMatch(file.toAbsolutePath().normalize()::startsWith)) {
@@ -365,6 +396,8 @@ public final class JavaSourceProcessor {
      *            the source root
      * @param unitName
      *            the unit name
+     * @param file
+     *            the file
      *
      * @return the string
      */
@@ -379,6 +412,20 @@ public final class JavaSourceProcessor {
     }
 
     // JDT exposes these structural child lists as raw Lists; the inserted node types match each list's property.
+    /**
+     * Generate implicit constructors.
+     *
+     * @param source
+     *            the source
+     * @param options
+     *            the options
+     * @param unitName
+     *            the unit name
+     * @param cu
+     *            the cu
+     *
+     * @return the string
+     */
     @SuppressWarnings("unchecked")
     private String generateImplicitConstructors(final String source, final Map<String, String> options,
             final String unitName, final CompilationUnit cu) {

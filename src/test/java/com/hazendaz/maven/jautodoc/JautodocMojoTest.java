@@ -906,6 +906,15 @@ class JautodocMojoTest {
         Assertions.assertEquals(result, Files.readString(file));
     }
 
+    /**
+     * Module uses compile classpath and main sources for test files.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
@@ -1010,6 +1019,15 @@ class JautodocMojoTest {
         JautodocMojoTest.assertArchiveReleased(jar);
     }
 
+    /**
+     * Releases classpath when constructor warning handler fails.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
@@ -1035,6 +1053,15 @@ class JautodocMojoTest {
         JautodocMojoTest.assertArchiveReleased(jar);
     }
 
+    /**
+     * Releases classpath after resolving record constructor.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
@@ -1057,6 +1084,15 @@ class JautodocMojoTest {
         JautodocMojoTest.assertArchiveReleased(jar);
     }
 
+    /**
+     * Assert archive released.
+     *
+     * @param jar
+     *            the jar
+     *
+     * @throws IOException
+     *             the io exception
+     */
     private static void assertArchiveReleased(final Path jar) throws IOException {
         final var descriptors = Path.of("/proc/self/fd");
         if (Files.isDirectory(descriptors)) {
@@ -1076,6 +1112,19 @@ class JautodocMojoTest {
         Files.move(moved, jar);
     }
 
+    /**
+     * Make external jar.
+     *
+     * @param name
+     *            the name
+     * @param constructor
+     *            the constructor
+     *
+     * @return the path
+     *
+     * @throws IOException
+     *             the io exception
+     */
     private Path makeExternalJar(final String name, final String constructor) throws IOException {
         final var directory = Files.createDirectories(this.tempDir.resolve("jars/" + name));
         final var source = directory.resolve(name + ".java");
@@ -1092,6 +1141,18 @@ class JautodocMojoTest {
         return jar;
     }
 
+    /**
+     * Artifact.
+     *
+     * @param name
+     *            the name
+     * @param scope
+     *            the scope
+     * @param jar
+     *            the jar
+     *
+     * @return the artifact
+     */
     private static Artifact artifact(final String name, final String scope, final Path jar) {
         final var handler = new DefaultArtifactHandler("jar");
         handler.setAddedToClasspath(true);

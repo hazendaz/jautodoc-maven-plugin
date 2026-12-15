@@ -60,6 +60,7 @@ public final class StandaloneJautodocEngine {
 
     /** Maven's main and test source roots. */
     private final List<String> mainRoots;
+    /** The test roots. */
     private final List<String> testRoots;
 
     /** The source-analysis warning handler. */
@@ -140,6 +141,22 @@ public final class StandaloneJautodocEngine {
         this(config, failureHandler, classpath, List.of(), List.of(), warningHandler);
     }
 
+    /**
+     * Instantiates a new standalone jautodoc engine.
+     *
+     * @param config
+     *            the config
+     * @param failureHandler
+     *            the failure handler
+     * @param classpath
+     *            the classpath
+     * @param mainRoots
+     *            the main roots
+     * @param testRoots
+     *            the test roots
+     * @param warningHandler
+     *            the warning handler
+     */
     private StandaloneJautodocEngine(final JautodocConfiguration config,
             final BiConsumer<Path, Exception> failureHandler, final List<String> classpath,
             final List<String> mainRoots, final List<String> testRoots, final Consumer<String> warningHandler) {

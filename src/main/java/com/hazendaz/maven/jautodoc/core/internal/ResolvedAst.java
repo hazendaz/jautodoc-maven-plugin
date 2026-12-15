@@ -32,12 +32,37 @@ final class ResolvedAst implements AutoCloseable {
     /** The binding-recovery flag used by JDT's compilation unit resolver. */
     private static final int BINDINGS_RECOVERY = 4;
 
+    /** The classpath. */
     private final List<Classpath> classpath;
 
+    /**
+     * Instantiates a new resolved ast.
+     *
+     * @param classpath
+     *            the classpath
+     */
     private ResolvedAst(final List<Classpath> classpath) {
         this.classpath = classpath;
     }
 
+    /**
+     * Process.
+     *
+     * @param <T>
+     *            the t
+     * @param parser
+     *            the parser
+     * @param source
+     *            the source
+     * @param unitName
+     *            the unit name
+     * @param options
+     *            the options
+     * @param action
+     *            the action
+     *
+     * @return the t
+     */
     static <T> T process(final ASTParser parser, final String source, final String unitName,
             final Map<String, String> options, final Function<CompilationUnit, T> action) {
         try (var owned = new ResolvedAst(ResolvedAst.classpath(parser))) {
@@ -51,6 +76,14 @@ final class ResolvedAst implements AutoCloseable {
         }
     }
 
+    /**
+     * Classpath.
+     *
+     * @param parser
+     *            the parser
+     *
+     * @return the list
+     */
     private static List<Classpath> classpath(final ASTParser parser) {
         try {
             // JDT's standalone resolver does not close the classpath it builds internally.
@@ -75,6 +108,14 @@ final class ResolvedAst implements AutoCloseable {
         }
     }
 
+    /**
+     * Resolver.
+     *
+     * @param parser
+     *            the parser
+     *
+     * @return the i compilation unit resolver
+     */
     private static ICompilationUnitResolver resolver(final ASTParser parser) {
         try {
             final var field = ASTParser.class.getDeclaredField("unitResolver");

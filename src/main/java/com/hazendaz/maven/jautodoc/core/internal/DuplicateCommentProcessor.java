@@ -23,9 +23,14 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
  */
 public final class DuplicateCommentProcessor {
 
+    /** The whitespace. */
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    /** The license marker. */
     private static final Pattern LICENSE_MARKER = Pattern.compile("(?i)spdx-license-identifier|copyright|license");
 
+    /**
+     * Instantiates a new duplicate comment processor.
+     */
     private DuplicateCommentProcessor() {
     }
 
@@ -82,6 +87,16 @@ public final class DuplicateCommentProcessor {
         return result.toString();
     }
 
+    /**
+     * Remove duplicate license headers.
+     *
+     * @param source
+     *            the source
+     * @param comments
+     *            the comments
+     * @param removals
+     *            the removals
+     */
     private static void removeDuplicateLicenseHeaders(final String source, final List<Comment> comments,
             final Set<Range> removals) {
         if (comments.isEmpty()) {
@@ -106,6 +121,18 @@ public final class DuplicateCommentProcessor {
         }
     }
 
+    /**
+     * Is whitespace.
+     *
+     * @param source
+     *            the source
+     * @param start
+     *            the start
+     * @param end
+     *            the end
+     *
+     * @return true, if successful
+     */
     private static boolean isWhitespace(final String source, final int start, final int end) {
         for (var index = start; index < end; index++) {
             if (!Character.isWhitespace(source.charAt(index))) {
@@ -115,6 +142,16 @@ public final class DuplicateCommentProcessor {
         return true;
     }
 
+    /**
+     * Is license header.
+     *
+     * @param source
+     *            the source
+     * @param comment
+     *            the comment
+     *
+     * @return true, if successful
+     */
     private static boolean isLicenseHeader(final String source, final Comment comment) {
         if (!comment.isBlockComment() && !comment.isDocComment()) {
             return false;
@@ -124,6 +161,18 @@ public final class DuplicateCommentProcessor {
                 .find();
     }
 
+    /**
+     * Only whitespace between.
+     *
+     * @param source
+     *            the source
+     * @param previous
+     *            the previous
+     * @param current
+     *            the current
+     *
+     * @return true, if successful
+     */
     private static boolean onlyWhitespaceBetween(final String source, final Comment previous, final Comment current) {
         final var start = previous.getStartPosition() + previous.getLength();
         final var end = current.getStartPosition();
@@ -138,6 +187,18 @@ public final class DuplicateCommentProcessor {
         return true;
     }
 
+    /**
+     * Same comment.
+     *
+     * @param source
+     *            the source
+     * @param left
+     *            the left
+     * @param right
+     *            the right
+     *
+     * @return true, if successful
+     */
     private static boolean sameComment(final String source, final Comment left, final Comment right) {
         final var leftStart = left.getStartPosition();
         final var rightStart = right.getStartPosition();
@@ -145,6 +206,14 @@ public final class DuplicateCommentProcessor {
                 DuplicateCommentProcessor.normalize(source.substring(rightStart, rightStart + right.getLength())));
     }
 
+    /**
+     * Normalize.
+     *
+     * @param comment
+     *            the comment
+     *
+     * @return the string
+     */
     private static String normalize(final String comment) {
         final var body = comment.substring(2, comment.length() - 2);
         final var lines = body.split("\\R", -1);
@@ -164,6 +233,14 @@ public final class DuplicateCommentProcessor {
         return DuplicateCommentProcessor.WHITESPACE.matcher(normalized).replaceAll(" ").trim();
     }
 
+    /**
+     * The Record Range.
+     *
+     * @param start
+     *            the start
+     * @param end
+     *            the end
+     */
     private record Range(int start, int end) {
     }
 }
