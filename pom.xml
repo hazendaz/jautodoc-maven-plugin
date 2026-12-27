@@ -20,7 +20,7 @@
 
     <groupId>com.github.hazendaz.maven</groupId>
     <artifactId>jautodoc-maven-plugin</artifactId>
-    <version>0.1.1-SNAPSHOT</version>
+    <version>0.5.0</version>
     <packaging>maven-plugin</packaging>
 
     <name>jautodoc-maven-plugin</name>
@@ -42,7 +42,7 @@
     <scm>
         <connection>scm:git:ssh://github.com/hazendaz/jautodoc-maven-plugin.git</connection>
         <developerConnection>scm:git:ssh://git@github.com/hazendaz/jautodoc-maven-plugin.git</developerConnection>
-        <tag>HEAD</tag>
+        <tag>jautodoc-maven-plugin-0.5.0</tag>
         <url>https://github.com/hazendaz/jautodoc-maven-plugin</url>
     </scm>
     <issueManagement>
@@ -88,7 +88,7 @@
         <module.name>com.github.hazendaz.maven.makeself</module.name>
 
         <!-- Reproducible Builds -->
-        <project.build.outputTimestamp>1780880431</project.build.outputTimestamp>
+        <project.build.outputTimestamp>1798333157</project.build.outputTimestamp>
     </properties>
 
     <dependencyManagement>
