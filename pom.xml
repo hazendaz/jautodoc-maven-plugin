@@ -68,7 +68,7 @@
         <java.test.release.version>25</java.test.release.version>
 
         <!-- Jacoco minimum code coverage -->
-        <jacoco.minimum.coverage>0.86</jacoco.minimum.coverage>
+        <jacoco.minimum.coverage>0.90</jacoco.minimum.coverage>
 
         <!-- Dependencies -->
         <commons-logging.version>1.4.0</commons-logging.version>
@@ -82,6 +82,7 @@
         <maven-plugin.version>3.16.0</maven-plugin.version>
 
         <!-- Surefire Setup -->
+        <invokerAgent />
         <argLine>-javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
 
         <!-- Automatic Module Name -->
@@ -321,10 +322,55 @@
             </plugin>
 
             <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <configuration>
+                            <destFile>${project.build.directory}/jacoco-unit.exec</destFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>invoker-agent</id>
+                        <goals>
+                            <goal>prepare-agent-integration</goal>
+                        </goals>
+                        <configuration>
+                            <propertyName>invokerAgent</propertyName>
+                            <destFile>${project.build.directory}/jacoco-invoker.exec</destFile>
+                            <append>true</append>
+                            <includes>
+                                <include>com.hazendaz.maven.jautodoc.*</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>merge-tests</id>
+                        <goals>
+                            <goal>merge</goal>
+                        </goals>
+                        <phase>post-integration-test</phase>
+                        <configuration>
+                            <fileSets>
+                                <fileSet>
+                                    <directory>${project.build.directory}</directory>
+                                    <includes>
+                                        <include>jacoco-unit.exec</include>
+                                        <include>jacoco-invoker.exec</include>
+                                    </includes>
+                                </fileSet>
+                            </fileSets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-invoker-plugin</artifactId>
                 <version>3.10.1</version>
                 <configuration>
+                    <mavenOpts>@{invokerAgent}</mavenOpts>
                     <cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
                     <localRepositoryPath>${project.build.directory}/it-repository</localRepositoryPath>
                     <settingsFile>${project.basedir}/src/it/settings.xml</settingsFile>
