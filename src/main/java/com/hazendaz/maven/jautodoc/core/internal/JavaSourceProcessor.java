@@ -135,7 +135,7 @@ public final class JavaSourceProcessor {
     public JavaSourceProcessor(final JautodocConfiguration config, final List<String> classpath,
             final List<String> mainRoots, final List<String> testRoots, final Consumer<String> warningHandler) {
         this.config = config;
-        this.generator = new CommentTextGenerator();
+        this.generator = new CommentTextGenerator(config.isPreserveAcronyms());
         this.classpath = List.copyOf(classpath);
         this.mainRoots = JavaSourceProcessor.existingRoots(mainRoots);
         this.testRoots = JavaSourceProcessor.existingRoots(testRoots);
@@ -171,7 +171,7 @@ public final class JavaSourceProcessor {
     /**
      * Process.
      *
-     * @param source
+     * @param input
      *            the source
      * @param file
      *            the file
@@ -182,10 +182,10 @@ public final class JavaSourceProcessor {
      *
      * @return the string
      */
-    private String process(final String source, final Path file, final boolean generateConstructors,
+    private String process(final String input, final Path file, final boolean generateConstructors,
             final Set<Integer> generatedConstructorOffsets) {
         if (this.config.isHeaderOnly()) {
-            return source; // header-only mode: skip all Javadoc changes
+            return input; // header-only mode: skip all Javadoc changes
         }
         if (this.config.isUseMarkdown() && this.config.getJavaLanguageLevel() < 23) {
             throw new IllegalArgumentException("Markdown Javadoc requires the project compiler source/release level "
@@ -193,7 +193,7 @@ public final class JavaSourceProcessor {
         }
 
         final var parser = ASTParser.newParser(AST.getJLSLatest());
-        parser.setSource(source.toCharArray());
+        parser.setSource(input.toCharArray());
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
         final var filename = file == null ? "" : file.getFileName().toString();
         final var packageInfo = "package-info.java".equals(filename);
@@ -211,7 +211,14 @@ public final class JavaSourceProcessor {
         new SourceFormatting(this.config).configure(options);
         parser.setCompilerOptions(options);
 
-        final var cu = (CompilationUnit) parser.createAST(null);
+        var cu = (CompilationUnit) parser.createAST(null);
+        final var source = DocumentationCleanup.apply(cu, input, this.config);
+        if (!source.equals(input)) {
+            parser.setSource(source.toCharArray());
+            parser.setUnitName(filename);
+            parser.setCompilerOptions(options);
+            cu = (CompilationUnit) parser.createAST(null);
+        }
         if (packageInfo || moduleInfo) {
             final var visitor = new JavadocVisitor(source, this.config, this.generator, Map.of(), new ArrayList<>(),
                     Set.of(), false);
@@ -1056,7 +1063,8 @@ public final class JavaSourceProcessor {
             if (!this.config.isCommentMethods() || this.isRecordComponentMember(node)
                     || (!this.shouldCommentByVisibility(node.getModifiers())
                             && !this.generatedConstructorOffsets.contains(node.getStartPosition()))
-                    || (this.config.isExcludeOverrides() && JavadocVisitor.hasOverrideAnnotation(node))) {
+                    || ((this.config.isExcludeOverrides() || this.config.isRemoveInheritDoc())
+                            && JavaSourceProcessor.hasOverrideAnnotation(node))) {
                 return true;
             }
 
@@ -1791,26 +1799,6 @@ public final class JavaSourceProcessor {
             return this.generator.isGetter(name, params) || this.generator.isSetter(name, params);
         }
 
-        /**
-         * Returns true when the method declaration has an {@code @Override} annotation.
-         *
-         * @param node
-         *            the node
-         *
-         * @return true, if successful
-         */
-        private static boolean hasOverrideAnnotation(final MethodDeclaration node) {
-            for (final Object mod : node.modifiers()) {
-                if (mod instanceof MarkerAnnotation markerAnnotation) {
-                    final var name = markerAnnotation.getTypeName().getFullyQualifiedName();
-                    if ("Override".equals(name) || "java.lang.Override".equals(name)) {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
         // ---- COMPLETE-mode description and tag completion ----
 
         /**
@@ -1885,7 +1873,8 @@ public final class JavaSourceProcessor {
                 } else if (tagLine.startsWith("@throws ")) {
                     final var spaceAt = tagLine.indexOf(' ', 8);
                     final var exName = spaceAt >= 0 ? tagLine.substring(8, spaceAt) : tagLine.substring(8);
-                    if (!presentThrows.contains(exName)) {
+                    if (presentThrows.stream()
+                            .noneMatch(name -> BlockTagOrdering.matchesException(exName, name, requiredTags))) {
                         missing.add(tagLine);
                     }
                 } else if (tagLine.startsWith("@return ") && !hasReturn) {
@@ -2118,7 +2107,7 @@ public final class JavaSourceProcessor {
      *
      * @return whether to skip documentation for this declaration and its descendants
      */
-    private static boolean excluded(final List<?> modifiers, final JautodocConfiguration config) {
+    static boolean excluded(final List<?> modifiers, final JautodocConfiguration config) {
         for (final Object item : modifiers) {
             if (item instanceof Annotation annotation) {
                 final var name = annotation.getTypeName().getFullyQualifiedName();
@@ -2171,4 +2160,25 @@ public final class JavaSourceProcessor {
         }
         return false;
     }
+
+    /**
+     * Returns true when the method declaration has an {@code @Override} annotation.
+     *
+     * @param node
+     *            the node
+     *
+     * @return true, if successful
+     */
+    static boolean hasOverrideAnnotation(final MethodDeclaration node) {
+        for (final Object mod : node.modifiers()) {
+            if (mod instanceof MarkerAnnotation markerAnnotation) {
+                final var name = markerAnnotation.getTypeName().getFullyQualifiedName();
+                if ("Override".equals(name) || "java.lang.Override".equals(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
 }

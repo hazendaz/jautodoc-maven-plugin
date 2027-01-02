@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core;
 
@@ -1015,8 +1015,10 @@ public class StandaloneJautodocEngineTest {
                 (file, error) -> failures.add(file));
         try (var files = Mockito.mockStatic(Files.class, Mockito.CALLS_REAL_METHODS)) {
             files.when(() -> Files.isWritable(readOnly)).thenReturn(false);
-            files.when(() -> Files.writeString(Mockito.eq(writeFailure), Mockito.anyString(),
-                    Mockito.eq(StandardCharsets.UTF_8))).thenThrow(new IOException("write failed"));
+            files.when(() -> Files.move(Mockito.any(Path.class), Mockito.eq(writeFailure),
+                    Mockito.eq(java.nio.file.StandardCopyOption.ATOMIC_MOVE),
+                    Mockito.eq(java.nio.file.StandardCopyOption.REPLACE_EXISTING)))
+                    .thenThrow(new IOException("write failed"));
             final var result = reportingEngine
                     .process(List.of(unchanged, changed, writeFailure, badInput, readOnly, missing));
             Assertions.assertEquals(6, result.getProcessedCount());

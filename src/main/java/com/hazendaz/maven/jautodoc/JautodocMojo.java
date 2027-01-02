@@ -190,6 +190,14 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "false", property = "includeIntegrationTestSources")
     private boolean includeIntegrationTestSources;
 
+    /** Fail the goal after processing if any source cannot be processed. */
+    @Parameter(defaultValue = "false", property = "failOnError")
+    private boolean failOnError;
+
+    /** Ant-style paths to select within this module. */
+    @Parameter
+    private List<String> includes;
+
     /** Additional Ant-style file exclusions relative to the module. */
     @Parameter
     private List<String> excludes;
@@ -205,6 +213,26 @@ public class JautodocMojo extends AbstractMojo {
     /** Source encoding, defaulting to UTF-8 when unset. */
     @Parameter(property = "encoding", defaultValue = "${project.build.sourceEncoding}")
     private String encoding;
+
+    /** Remove redundant inheritDoc-only comments from annotated overrides. */
+    @Parameter(defaultValue = "false", property = "removeInheritDoc")
+    private boolean removeInheritDoc;
+
+    /** Remove author block tags and their continuation lines. */
+    @Parameter(defaultValue = "false", property = "removeAuthor")
+    private boolean removeAuthor;
+
+    /** Remove version block tags and their continuation lines. */
+    @Parameter(defaultValue = "false", property = "removeVersion")
+    private boolean removeVersion;
+
+    /** Remove obsolete method parameter and void return tags. */
+    @Parameter(defaultValue = "false", property = "removeObsoleteTags")
+    private boolean removeObsoleteTags;
+
+    /** Preserve capitalized acronyms in generated descriptions. */
+    @Parameter(defaultValue = "false", property = "preserveAcronyms")
+    private boolean preserveAcronyms;
 
     /** Add file header. */
     @Parameter(defaultValue = "false", property = "addHeader")
@@ -270,6 +298,9 @@ public class JautodocMojo extends AbstractMojo {
                 throw new MojoFailureException("Jautodoc check failed: " + rc.getModifiedCount() + " pending, "
                         + rc.getFailCount() + " failed, " + rc.getReadOnlyCount() + " read-only");
             }
+            if (this.failOnError && rc.getFailCount() > 0) {
+                throw new MojoFailureException("Unable to process " + rc.getFailCount() + " Java source files");
+            }
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             this.logger.info("Formatting: {} {} processed, {} modified, {} failed, {} read-only skipped ({}s)",
                     rc.getProcessedCount(), rc.getProcessedCount() == 1 ? "file" : "files", rc.getModifiedCount(),
@@ -307,6 +338,11 @@ public class JautodocMojo extends AbstractMojo {
         if (this.excludedAnnotations != null) {
             configuration.setExcludedAnnotations(this.excludedAnnotations);
         }
+        configuration.setRemoveInheritDoc(this.removeInheritDoc);
+        configuration.setRemoveAuthor(this.removeAuthor);
+        configuration.setRemoveVersion(this.removeVersion);
+        configuration.setRemoveObsoleteTags(this.removeObsoleteTags);
+        configuration.setPreserveAcronyms(this.preserveAcronyms);
         configuration.setAddHeader(this.addHeader);
         configuration.setAddTodoForAutodoc(this.addTodoForAutodoc);
         configuration.setCommentFields(this.commentFields);
@@ -360,12 +396,12 @@ public class JautodocMojo extends AbstractMojo {
      * @return the list
      */
     List<File> addCollectionFiles(final File newBasedir) {
-        final List<String> includes = new ArrayList<>();
-        includes.add("**/*.java");
+        final var patterns = new ArrayList<>(this.includes == null ? List.of("**/*.java") : this.includes);
+        patterns.add("**/pom.xml");
 
         final var ds = new DirectoryScanner();
         ds.setBasedir(newBasedir);
-        ds.setIncludes(includes.toArray(new String[0]));
+        ds.setIncludes(patterns.toArray(new String[0]));
         final List<String> omitted = new ArrayList<>(List.of("src/test/resources/**", "src/main/resources/**"));
         if (this.excludes != null) {
             omitted.addAll(this.excludes);
@@ -407,11 +443,23 @@ public class JautodocMojo extends AbstractMojo {
                 }
             }
         }
+        for (final String filename : ds.getIncludedFiles()) {
+            final var path = base.resolve(filename);
+            if ("pom.xml".equalsIgnoreCase(path.getFileName().toString()) && !base.equals(path.getParent())
+                    && !(this.includeIntegrationTestSources && path.startsWith(base.resolve("src/it")))) {
+                moduleDirectories.add(path.getParent());
+            }
+        }
         final List<File> foundFiles = new ArrayList<>();
         for (final String filename : ds.getIncludedFiles()) {
             final var file = base.resolve(filename);
+            if (!filename.toLowerCase(java.util.Locale.ROOT).endsWith(".java")) {
+                continue;
+            }
             if (moduleDirectories.stream().noneMatch(file::startsWith)) {
                 foundFiles.add(file.toFile());
+            } else {
+                this.logger.debug("Skipping {} under an excluded source root or nested project", file);
             }
         }
         return foundFiles;

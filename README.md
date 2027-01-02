@@ -25,8 +25,7 @@ here; full feature parity with Eclipse JAutodoc is not claimed.
 | License | Eclipse Public License 2.0 ([LICENSE](LICENSE)) |
 | Maven coordinates | `com.github.hazendaz.maven:jautodoc-maven-plugin` |
 
-The source POM currently declares version `0.1.1-SNAPSHOT`. Maven Central metadata lists `0.1.0` as the published
-release; examples below use that released version rather than the in-development snapshot.
+These examples use the development build. Install it from this checkout with `./mvnw install` before using it in another project. For a published build, use its matching documentation.
 
 - [Maven Central artifact](https://central.sonatype.com/artifact/com.github.hazendaz.maven/jautodoc-maven-plugin)
 - [GitHub repository](https://github.com/hazendaz/jautodoc-maven-plugin)
@@ -44,7 +43,7 @@ below runs automatically as part of the normal lifecycle:
         <plugin>
             <groupId>com.github.hazendaz.maven</groupId>
             <artifactId>jautodoc-maven-plugin</artifactId>
-            <version>0.1.0</version>
+            <version>0.5.1-SNAPSHOT</version>
             <configuration>
                 <mode>complete</mode>
                 <commentTypes>true</commentTypes>
@@ -90,7 +89,7 @@ The explicit phase is optional because `jautodoc` already declares `process-sour
 invoke the goal directly from a Maven project directory:
 
 ```shell
-mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.5.1-SNAPSHOT:jautodoc
 ```
 
 The goal scans the configured base directory (by default `${project.basedir}`) recursively for Java files. It modifies
@@ -164,8 +163,8 @@ existing source; enable it only when that broader change is acceptable:
 Skip processing or select a mode from the command line using the corresponding Maven user properties:
 
 ```shell
-mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dskip=true
-mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.1.0:jautodoc -Dmode=keep
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.5.1-SNAPSHOT:jautodoc -Dskip=true
+mvn com.github.hazendaz.maven:jautodoc-maven-plugin:0.5.1-SNAPSHOT:jautodoc -Dmode=keep
 ```
 
 ### Markdown Javadoc
@@ -256,6 +255,56 @@ This marker requires no extra artifact. File-wide header processing and formatti
 to prevent any file changes. In complete mode empty parameter, return and exception descriptions are filled in
 both comment styles. Existing descriptions and continuation lines are preserved.
 
+### Selecting sources and cleaning existing documentation
+
+`includes` is an optional list of Ant patterns relative to the project directory. The default is `**/*.java`.
+Only Java files qualify, even with a broader pattern. Exclusions take precedence. Independent nested projects
+with a POM are skipped along with declared child modules. Run the goal from each project you intend to edit.
+
+```xml
+<configuration>
+    <includes>
+        <include>src/main/java/**/*.java</include>
+        <include>src/test/java/**/*.java</include>
+    </includes>
+    <excludes>
+        <exclude>**/generated/**</exclude>
+    </excludes>
+    <dryRun>true</dryRun>
+    <failOnError>true</failOnError>
+    <removeInheritDoc>true</removeInheritDoc>
+    <removeAuthor>true</removeAuthor>
+    <removeVersion>true</removeVersion>
+</configuration>
+```
+
+The following boolean parameters also accept same-name command-line properties. All default to `false`.
+
+| Parameter | Effect when enabled |
+|---|---|
+| `failOnError` | Process all files and then fail the goal on any processing error. Read-only skips are reported separately. |
+| `removeInheritDoc` | Remove an entire comment containing only `{@inheritDoc}` on an `@Override` method. Leave annotated overrides out of generation to avoid replacing inherited text. |
+| `removeAuthor` | Remove `@author` block tags and their continuation lines. |
+| `removeVersion` | Remove `@version` block tags and their continuation lines. |
+| `removeObsoleteTags` | Remove method `@param` tags for absent parameters or type parameters and `@return` tags on constructors and void methods. Review renamed parameters before opting in. |
+| `preserveAcronyms` | Retain uppercase words such as URI, XML and HTTP in newly generated descriptions. |
+
+Cleanup runs before generation, including in `keep` mode. It respects annotation exclusions and is disabled in
+`headerOnly` mode. It can remove a comment that becomes empty. Use `-DdryRun=true` before enabling cleanup on
+a working tree. The [standard doclet](https://docs.oracle.com/en/java/javase/25/docs/specs/javadoc/doc-comment-spec.html)
+inherits omitted method documentation where possible. Explicit inheritance within prose and references to a specific
+supertype remain meaningful. The plugin keeps those uses. It never removes exception tags solely because an exception
+is absent from a method signature, since unchecked exceptions can still be documented.
+
+### File safety and troubleshooting
+
+File processing preserves the UTF-8 byte-order mark and trailing line breaks. The plugin checks input and transformed
+Java for syntax errors and stages changed files in their original directories. If the file changes during processing
+or the filesystem cannot replace it atomically, the plugin reports a file error. Resolve parser errors, encoding
+mismatches or directory permissions before retrying. The syntax check does not replace compilation or tests.
+Use Maven's `-X` output to inspect individual files. For missing constructors, check the source roots, superclass
+dependencies, visibility filters and test annotations.
+
 ### Processing mode and visibility
 
 | XML element | User property | Type | Default | Description |
@@ -280,7 +329,7 @@ configuration errors.
 | Mode | Behavior |
 | --- | --- |
 | `complete` | Add Javadocs where none exist. For existing Javadocs, add a missing description and applicable missing type-parameter, parameter, return, and exception tags while preserving existing descriptions and tags. |
-| `keep` | Leave every existing Javadoc unchanged and add generated Javadocs only where one is absent. |
+| `keep` | Preserve existing Javadocs after any explicit cleanup and add generated Javadocs only where one is absent. |
 | `replace` | Replace existing Javadocs with generated descriptions and tags. If `<createDummyComment>false</createDummyComment>` suppresses the description and a method has no tags to write, no new Javadoc is produced. |
 
 In all modes, generation remains subject to visibility, type/field/method switches, and the getter/setter filters.
@@ -293,7 +342,7 @@ continuation lines, is retained. The same ordering applies to traditional and Ma
 | XML element | User property | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `<useMarkdown>` | `useMarkdown` | `boolean` | `false` | Generate new comments using Java Markdown Javadoc (`///`). Requires the detected project compiler level to be Java 23 or newer. The check uses the standard `maven.compiler.*` and `maven.compiler.test*` properties, not plugin XML. Existing comments are not converted unless `<switchDocStyle>true</switchDocStyle>` is set. |
-| `<switchDocStyle>` | `switchDocStyle` | `boolean` | `false` | Convert existing comments between Markdown and traditional Javadoc to match `<useMarkdown>`. With the default `false`, existing comments retain their current format. `keep` mode always leaves existing comments unchanged. |
+| `<switchDocStyle>` | `switchDocStyle` | `boolean` | `false` | Convert existing comments between Markdown and traditional Javadoc to match `<useMarkdown>`. With the default `false`, existing comments retain their current format. `keep` does not convert existing comments. |
 
 ### Methods, constructors, and generated descriptions
 

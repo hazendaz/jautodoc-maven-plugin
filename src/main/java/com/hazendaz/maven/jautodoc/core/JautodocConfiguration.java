@@ -114,6 +114,16 @@ public final class JautodocConfiguration {
     /** Java language level of the project being processed. */
     private int javaLanguageLevel = 21;
 
+    /** Remove redundant inheritDoc-only comments from annotated overrides. */
+    private boolean removeInheritDoc;
+    /** Remove author block tags and their continuation lines. */
+    private boolean removeAuthor;
+    /** Remove version block tags and their continuation lines. */
+    private boolean removeVersion;
+    /** Remove obsolete method parameter and void return tags. */
+    private boolean removeObsoleteTags;
+    /** Preserve capitalized acronyms in generated descriptions. */
+    private boolean preserveAcronyms;
     /** Whether eligible utility constructors may be made private. */
     private boolean makeUtilityConstructorsPrivate;
     /** Whether to normalize leading indentation. */
@@ -809,5 +819,100 @@ public final class JautodocConfiguration {
      */
     public void setTestClasspath(final List<String> paths) {
         this.testClasspath = List.copyOf(paths);
+    }
+
+    /**
+     * Remove redundant inheritDoc-only comments from annotated overrides.
+     *
+     * @return whether this option is enabled
+     */
+    public boolean isRemoveInheritDoc() {
+        return this.removeInheritDoc;
+    }
+
+    /**
+     * Remove redundant inheritDoc-only comments from annotated overrides.
+     *
+     * @param enabled
+     *            whether to enable this option
+     */
+    public void setRemoveInheritDoc(final boolean enabled) {
+        this.removeInheritDoc = enabled;
+    }
+
+    /**
+     * Remove author block tags and their continuation lines.
+     *
+     * @return whether this option is enabled
+     */
+    public boolean isRemoveAuthor() {
+        return this.removeAuthor;
+    }
+
+    /**
+     * Remove author block tags and their continuation lines.
+     *
+     * @param enabled
+     *            whether to enable this option
+     */
+    public void setRemoveAuthor(final boolean enabled) {
+        this.removeAuthor = enabled;
+    }
+
+    /**
+     * Remove version block tags and their continuation lines.
+     *
+     * @return whether this option is enabled
+     */
+    public boolean isRemoveVersion() {
+        return this.removeVersion;
+    }
+
+    /**
+     * Remove version block tags and their continuation lines.
+     *
+     * @param enabled
+     *            whether to enable this option
+     */
+    public void setRemoveVersion(final boolean enabled) {
+        this.removeVersion = enabled;
+    }
+
+    /**
+     * Remove obsolete method parameter and void return tags.
+     *
+     * @return whether this option is enabled
+     */
+    public boolean isRemoveObsoleteTags() {
+        return this.removeObsoleteTags;
+    }
+
+    /**
+     * Remove obsolete method parameter and void return tags.
+     *
+     * @param enabled
+     *            whether to enable this option
+     */
+    public void setRemoveObsoleteTags(final boolean enabled) {
+        this.removeObsoleteTags = enabled;
+    }
+
+    /**
+     * Preserve capitalized acronyms in generated descriptions.
+     *
+     * @return whether this option is enabled
+     */
+    public boolean isPreserveAcronyms() {
+        return this.preserveAcronyms;
+    }
+
+    /**
+     * Preserve capitalized acronyms in generated descriptions.
+     *
+     * @param enabled
+     *            whether to enable this option
+     */
+    public void setPreserveAcronyms(final boolean enabled) {
+        this.preserveAcronyms = enabled;
     }
 }

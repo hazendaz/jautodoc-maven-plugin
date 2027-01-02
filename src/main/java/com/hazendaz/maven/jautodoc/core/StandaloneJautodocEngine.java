@@ -204,13 +204,18 @@ public final class StandaloneJautodocEngine {
                 } else {
                     logger.debug("Processing {}", file);
                     final var original = Files.readString(file, this.config.getEncoding());
-                    final var result = this.processSource(original, sourceProcessor, file);
+                    final var bom = original.startsWith("\uFEFF") ? "\uFEFF" : "";
+                    final var input = original.substring(bom.length());
+                    SourceFile.validate(file, input, this.config.getJavaLanguageLevel());
+                    final var transformed = this.processSource(input, sourceProcessor, file);
+                    final var result = bom + preserveEnding(input, transformed);
 
                     if (!result.equals(original)) {
+                        SourceFile.validate(file, result.substring(bom.length()), this.config.getJavaLanguageLevel());
                         if (this.config.isDryRun()) {
                             logger.info("Would update {}", file);
                         } else {
-                            Files.writeString(file, result, this.config.getEncoding());
+                            SourceFile.replace(file, original, result, this.config.getEncoding());
                         }
                         modified++;
                     }
@@ -325,5 +330,22 @@ public final class StandaloneJautodocEngine {
             throw new IllegalStateException("Eclipse formatter produced an invalid edit", e);
         }
         return doc.get();
+    }
+
+    /**
+     * Keep the file's original trailing line breaks, including the absence of a final newline.
+     *
+     * @param input
+     *            original text
+     * @param output
+     *            transformed text
+     *
+     * @return transformed text with the original ending
+     */
+    private static String preserveEnding(final String input, final String output) {
+        final var trailing = java.util.regex.Pattern.compile("[\\r\\n]*\\z");
+        final var ending = trailing.matcher(input);
+        ending.find();
+        return trailing.matcher(output).replaceFirst(ending.group());
     }
 }

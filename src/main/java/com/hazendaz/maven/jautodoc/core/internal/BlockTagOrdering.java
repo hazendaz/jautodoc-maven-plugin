@@ -70,7 +70,7 @@ final class BlockTagOrdering {
             final var key = body.replaceAll("(?m)^\\h*(?:\\*|///)\\h*", "").stripTrailing()
                     .replaceFirst("^@exception\\b", "@throws").replaceAll("\\s+", " ")
                     .replaceAll("<\\s*([^<>\\s]+)\\s*>", "<$1>");
-            final var description = descriptions.get(key);
+            final var description = description(key, descriptions, required);
             var chunk = text.substring(start, next);
             if (description != null) {
                 final int insertion = offset - start + body.lines().findFirst().orElseThrow().stripTrailing().length();
@@ -146,7 +146,9 @@ final class BlockTagOrdering {
         for (var i = 0; i < required.size(); i++) {
             final var matcher = TAG.matcher(required.get(i));
             if (matcher.lookingAt() && matcher.group(2) != null
-                    && matcher.group(2).replaceAll("\\s", "").equals(tag.argument())
+                    && (matcher.group(2).replaceAll("\\s", "").equals(tag.argument())
+                            || "throws".equals(matcher.group(1))
+                                    && matchesException(matcher.group(2), tag.argument(), required))
                     && (matcher.group(1).equals(tag.name())
                             || (matcher.group(1).equals("throws") && tag.name().equals("exception")))) {
                 return i;
@@ -203,5 +205,54 @@ final class BlockTagOrdering {
             }
         }
         return result;
+    }
+
+    /**
+     * Match abbreviated names only when a single declared exception can have that spelling.
+     *
+     * @param declared
+     *            declared exception
+     * @param documented
+     *            exception name in the comment
+     * @param required
+     *            generated tags
+     *
+     * @return whether both names match
+     */
+    static boolean matchesException(final String declared, final String documented, final List<String> required) {
+        if (declared.equals(documented)) {
+            return true;
+        }
+        final var simple = declared.substring(declared.lastIndexOf('.') + 1);
+        if (!((declared.equals(simple) && documented.endsWith("." + simple)) || documented.equals(simple))) {
+            return false;
+        }
+        return required.stream().filter(line -> line.startsWith("@throws ")).map(line -> line.split(" ", 3)[1])
+                .filter(name -> name.equals(simple) || name.endsWith("." + simple)).count() == 1;
+    }
+
+    /**
+     * Look up a missing description without rewriting the user's exception spelling.
+     *
+     * @param key
+     *            tag and argument
+     * @param descriptions
+     *            generated descriptions
+     * @param required
+     *            generated tags
+     *
+     * @return matching description or null
+     */
+    private static String description(final String key, final java.util.Map<String, String> descriptions,
+            final List<String> required) {
+        if (key.startsWith("@throws ") && key.indexOf(' ', 8) < 0) {
+            for (final var item : descriptions.entrySet()) {
+                if (item.getKey().startsWith("@throws ")
+                        && matchesException(item.getKey().substring(8), key.substring(8), required)) {
+                    return item.getValue();
+                }
+            }
+        }
+        return descriptions.get(key);
     }
 }

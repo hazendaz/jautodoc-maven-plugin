@@ -416,7 +416,8 @@ final class MarkdownJavadoc {
                 }
             } else if (tag.startsWith("@throws ")) {
                 final var name = MarkdownJavadoc.firstWord(tag.substring(8));
-                if (name != null && !parsed.throwsTags().contains(name)) {
+                if (name != null && parsed.throwsTags().stream()
+                        .noneMatch(existing -> BlockTagOrdering.matchesException(name, existing, requiredTags))) {
                     missing.add(tag);
                 }
             } else if (tag.startsWith("@return ") && !parsed.hasReturn()) {
@@ -872,5 +873,17 @@ final class MarkdownJavadoc {
      */
     private record Parsed(Set<String> params, Set<String> throwsTags, boolean hasReturn, boolean hasDescription,
             int firstTagOffset, int openFenceOffset, List<Integer> tagOffsets) {
+    }
+
+    /**
+     * Return block tag offsets outside examples and fenced code.
+     *
+     * @param text
+     *            Markdown comment
+     *
+     * @return relative tag offsets
+     */
+    static List<Integer> tagOffsets(final String text) {
+        return parse(text).tagOffsets();
     }
 }

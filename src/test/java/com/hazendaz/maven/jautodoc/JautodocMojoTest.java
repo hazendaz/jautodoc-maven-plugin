@@ -1589,4 +1589,63 @@ class JautodocMojoTest {
         setField(mojo, "encoding", "invalid charset");
         Assertions.assertThrows(MojoFailureException.class, mojo::execute);
     }
+
+    /**
+     * Restrict broad patterns to Java files and skip nested independent projects.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             for fixture I/O
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void includesOnlySelectedJavaFilesOutsideNestedProjects(final JautodocMojo mojo) throws Exception {
+        final var src = Files.createDirectories(tempDir.resolve("selected"));
+        final var nested = Files.createDirectories(src.resolve("independent/src"));
+        Files.createFile(nested.getParent().resolve("pom.xml"));
+        Files.createFile(nested.resolve("Nested.java"));
+        Files.createFile(src.resolve("NotJava.xml"));
+        Files.createFile(tempDir.resolve("Other.java"));
+        final var included = Files.createFile(src.resolve("Included.java"));
+        setField(mojo, "includes", List.of("selected/**"));
+        Assertions.assertEquals(List.of(included.toFile()), mojo.addCollectionFiles(tempDir.toFile()));
+    }
+
+    /**
+     * Strict failure policy processes valid files before failing the goal.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             for fixture I/O
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "failOnError", value = "true")
+    @MojoParameter(name = "removeAuthor", value = "true")
+    @MojoParameter(name = "removeVersion", value = "true")
+    @MojoParameter(name = "removeInheritDoc", value = "true")
+    @MojoParameter(name = "preserveAcronyms", value = "true")
+    @MojoParameter(name = "removeObsoleteTags", value = "true")
+    void failsAfterReportingInvalidFiles(final JautodocMojo mojo) throws Exception {
+        setField(mojo, "basedir", tempDir.toFile());
+        final var valid = tempDir.resolve("Example.java");
+        Files.writeString(valid,
+                "/** @author Test */\nclass Example {\n    /** {@inheritDoc} */\n    @Override public String toString() { return \"\"; }\n    /** @version previous */\n    int HTTPCode;\n    /** @return old */\n    void update() {}\n}");
+        mojo.execute();
+        final var result = Files.readString(valid);
+        Assertions.assertFalse(result.contains("@author"), result);
+        Assertions.assertFalse(result.contains("@version"), result);
+        Assertions.assertFalse(result.contains("@return"), result);
+        Assertions.assertFalse(result.contains("inheritDoc"), result);
+        Assertions.assertTrue(result.contains("The HTTP code."), result);
+        final var broken = tempDir.resolve("Broken.java");
+        Files.writeString(broken, "class Broken {");
+        final var failure = Assertions.assertThrows(MojoFailureException.class, mojo::execute);
+        Assertions.assertTrue(failure.getMessage().contains("1 Java source"));
+        Assertions.assertEquals("class Broken {", Files.readString(broken));
+    }
 }

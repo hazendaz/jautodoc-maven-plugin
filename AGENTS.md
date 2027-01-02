@@ -12,8 +12,8 @@ The main code is under `src/main/java/com/hazendaz/maven/jautodoc`.
 - **Configuration model — `core/JautodocConfiguration` and `core/JautodocMode`:** hold the processing options consumed
   by the engine. The mode enum defines `complete`, `keep`, and `replace`; the configuration validates indentation
   style and positive indentation size.
-- **Standalone engine — `core/StandaloneJautodocEngine`:** reads files as UTF-8, applies header processing, applies
-  Java-source Javadoc edits, optionally formats the result, and writes only changed content. It does not use an Eclipse
+- **Standalone engine — `core/StandaloneJautodocEngine`:** uses the configured encoding (UTF-8 by default), applies header processing, applies
+  Java-source Javadoc edits, optionally formats the result, and atomically replaces changed files after syntax and concurrent-edit checks. It does not use an Eclipse
   workspace.
 - **Java source processing — `core/internal/JavaSourceProcessor`:** parses source with Eclipse JDT’s AST parser,
   visits type/field/method declarations, and applies Javadoc edits while preserving source offsets. It also generates
@@ -21,8 +21,7 @@ The main code is under `src/main/java/com/hazendaz/maven/jautodoc`.
 - **Comment generation — `core/internal/CommentTextGenerator`:** converts declaration names, parameters, return types,
   and declared exceptions into short generated descriptions and tags.
 - **Header processing — `core/internal/HeaderProcessor`:** prepends or replaces the leading block-comment header when
-  enabled and given nonblank header text. The configuration model has header text, but the current Mojo does not expose
-  it; consequently the Maven goal cannot currently supply usable header text.
+  enabled and given nonblank header text. The Mojo accepts plain header text through `headerText`.
 - **Supporting classes:** `JavadocEdit` represents source edits; `SourceFormatting` calculates generated indentation
   and line separators; `JautodocResult` aggregates processing counts; `package-info.java` documents the package.
 
@@ -115,8 +114,7 @@ When adding or changing behavior, select the appropriate level and add regressio
   mode behavior, filters, and interactions between options.
 - **Existing comments:** cover absent, complete, partial, single-line, and blank-line Javadocs; confirm preservation,
   completion, or replacement according to mode.
-- **Headers:** test the engine’s supplied-header-text behavior, replacement policy, and `headerOnly`; do not imply the
-  Mojo can configure header text until it exposes that input.
+- **Headers:** test the engine’s supplied-header-text behavior, replacement policy, and `headerOnly`. Verify Mojo injection of `headerText`.
 - **File scanning:** exercise the Mojo scanner, default excludes, and symlink behavior where practical.
 - **Read-only files and errors:** verify skipped/read/write-failure counts and that per-file errors are surfaced in
   logs and results.
@@ -135,5 +133,4 @@ tests or remove assertions to make a build pass.
 - Do not reintroduce dependencies on unavailable SNAPSHOT artifacts from the original Eclipse plugin.
 - Do not assume the Maven implementation and Eclipse JAutodoc have identical behavior or claim complete parity.
 - Preserve the Maven plugin’s public configuration contract and consider Maven lifecycle and API compatibility.
-- Keep README and website claims aligned with the implementation and generated plugin descriptor. In particular,
-  document that the Maven Mojo currently lacks a header-text parameter.
+- Keep README and website claims aligned with the implementation and generated plugin descriptor. Include the opt-in cleanup and file safety behavior.

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -26,6 +26,20 @@ final class CommentTextGenerator {
      * Instantiates a new comment text generator.
      */
     CommentTextGenerator() {
+        this(false);
+    }
+
+    /** Keep uppercase words when requested. */
+    private final boolean preserveAcronyms;
+
+    /**
+     * Configure identifier splitting.
+     *
+     * @param preserveAcronyms
+     *            retain uppercase words
+     */
+    CommentTextGenerator(final boolean preserveAcronyms) {
+        this.preserveAcronyms = preserveAcronyms;
     }
 
     /**
@@ -272,7 +286,9 @@ final class CommentTextGenerator {
             if (i > 0) {
                 sb.append(' ');
             }
-            sb.append(words.get(i).toLowerCase(Locale.ROOT));
+            final var word = words.get(i);
+            sb.append(this.preserveAcronyms && word.length() > 1 && word.equals(word.toUpperCase(Locale.ROOT)) ? word
+                    : word.toLowerCase(Locale.ROOT));
         }
         return sb.toString();
     }
