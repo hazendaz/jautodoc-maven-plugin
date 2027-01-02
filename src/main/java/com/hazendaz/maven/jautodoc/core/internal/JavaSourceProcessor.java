@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -10,7 +10,6 @@ import com.google.common.base.Splitter;
 import com.hazendaz.maven.jautodoc.core.JautodocConfiguration;
 import com.hazendaz.maven.jautodoc.core.JautodocMode;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 import org.eclipse.jdt.core.JavaCore;
 import org.eclipse.jdt.core.compiler.IProblem;
@@ -205,8 +203,8 @@ public final class JavaSourceProcessor {
         }
 
         final Map<String, String> options = JavaCore.getOptions();
-        final var javaVersion = JavaSourceProcessor
-                .javaVersionOption(JavaSourceProcessor.parserLanguageLevel(this.config.getJavaLanguageLevel()));
+        final var javaVersion = Integer
+                .toString(JavaSourceProcessor.parserLanguageLevel(this.config.getJavaLanguageLevel()));
         options.put(JavaCore.COMPILER_SOURCE, javaVersion);
         options.put(JavaCore.COMPILER_COMPLIANCE, javaVersion);
         options.put(JavaCore.COMPILER_CODEGEN_TARGET_PLATFORM, javaVersion);
@@ -219,6 +217,9 @@ public final class JavaSourceProcessor {
                     Set.of(), false);
             if (packageInfo && cu.getPackage() != null) {
                 final var declaration = cu.getPackage();
+                if (excluded(declaration.annotations(), this.config)) {
+                    return source;
+                }
                 return visitor.documentSpecialDeclaration(declaration, declaration.getJavadoc(),
                         "The " + declaration.getName().getFullyQualifiedName() + " package.");
             }
@@ -311,18 +312,6 @@ public final class JavaSourceProcessor {
     }
 
     /**
-     * Java version option.
-     *
-     * @param version
-     *            the version
-     *
-     * @return the string
-     */
-    private static String javaVersionOption(final int version) {
-        return version < 9 ? "1." + version : Integer.toString(version);
-    }
-
-    /**
      * Keeps the historical Java 21 parser baseline for traditional projects, while using configured Java 23+ levels for
      * Markdown comments and clamping newer language levels to the parser's latest supported version.
      *
@@ -336,7 +325,7 @@ public final class JavaSourceProcessor {
             return 21;
         }
         final var latest = JavaCore.latestSupportedJavaVersion();
-        final var latestLevel = Integer.parseInt(latest.startsWith("1.") ? latest.substring(2) : latest);
+        final var latestLevel = Integer.parseInt(latest);
         return Math.min(configuredLevel, latestLevel);
     }
 
@@ -392,16 +381,18 @@ public final class JavaSourceProcessor {
      *            the file
      */
     private void configureBindings(final ASTParser parser, final Path inferredRoot, final Path file) {
+        final var analysisClasspath = new java.util.LinkedHashSet<>(this.classpath);
         final var roots = new java.util.LinkedHashSet<>(this.mainRoots);
         if (file != null && this.testRoots.stream().anyMatch(file.toAbsolutePath().normalize()::startsWith)) {
+            analysisClasspath.addAll(this.config.getTestClasspath());
             roots.addAll(this.testRoots);
         }
         if (inferredRoot != null) {
             roots.add(inferredRoot);
         }
         final var sourcePaths = roots.stream().map(Path::toString).toArray(String[]::new);
-        final var encodings = roots.stream().map(root -> StandardCharsets.UTF_8.name()).toArray(String[]::new);
-        parser.setEnvironment(this.classpath.toArray(new String[0]), sourcePaths, encodings, true);
+        final var encodings = roots.stream().map(root -> this.config.getEncoding().name()).toArray(String[]::new);
+        parser.setEnvironment(analysisClasspath.toArray(new String[0]), sourcePaths, encodings, true);
         parser.setResolveBindings(true);
         parser.setBindingsRecovery(true);
     }
@@ -456,10 +447,21 @@ public final class JavaSourceProcessor {
                 Set.of(), false);
         cu.accept(new ASTVisitor() {
             @Override
+            public boolean preVisit2(final ASTNode node) {
+                return !(node instanceof BodyDeclaration declaration)
+                        || !excluded(declaration.modifiers(), JavaSourceProcessor.this.config);
+            }
+
+            @Override
             public boolean visit(final TypeDeclaration node) {
                 if (node.isInterface() || !visitor.shouldCommentByVisibility(node.getModifiers())
                         || JavaSourceProcessor.hasConstructor(node)
                         || JavaSourceProcessor.hasLombokConstructor(node, cu)) {
+                    return true;
+                }
+                if (hasTestAnnotation(node, cu) || java.util.Arrays.stream(node.getMethods())
+                        .anyMatch(method -> hasTestAnnotation(method, cu))) {
+                    logger.debug("Leaving test constructor implicit for {} in {}", node.getName(), unitName);
                     return true;
                 }
                 if (JavaSourceProcessor.hasUnresolvedSuperclass(node)) {
@@ -496,7 +498,9 @@ public final class JavaSourceProcessor {
                 constructor.setName(ast.newSimpleName(node.getName().getIdentifier()));
                 constructor.setBody(ast.newBlock());
                 final var modifiers = node.getModifiers();
-                if (utilityClass) {
+                if (utilityClass && JavaSourceProcessor.this.config.isMakeUtilityConstructorsPrivate()
+                        && superclass == null && node.superInterfaceTypes().isEmpty() && !hasAnnotation(node)
+                        && java.util.Arrays.stream(node.getMethods()).noneMatch(JavaSourceProcessor::hasAnnotation)) {
                     constructor.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PRIVATE_KEYWORD));
                     constructor.getBody().statements().add(rewrite.createStringPlaceholder(
                             "// Do not allow 'public' instantiation.", ASTNode.EMPTY_STATEMENT));
@@ -946,6 +950,11 @@ public final class JavaSourceProcessor {
         }
 
         @Override
+        public boolean preVisit2(final ASTNode node) {
+            return !(node instanceof BodyDeclaration declaration) || !excluded(declaration.modifiers(), this.config);
+        }
+
+        @Override
         public boolean visit(final TypeDeclaration node) {
             if (this.config.isCommentTypes() && this.shouldCommentByVisibility(node.getModifiers())) {
                 final var name = node.getName().getIdentifier();
@@ -1380,7 +1389,7 @@ public final class JavaSourceProcessor {
         private String buildGetterDesc(final String methodName) {
             if (this.config.isGetterSetterFromField()) {
                 final var fieldName = this.generator.getFieldFromGetter(methodName);
-                final var fieldDoc = fieldName != null ? this.fieldJavadocMap.get(fieldName) : null;
+                final var fieldDoc = this.fieldJavadocMap.get(fieldName);
                 if (fieldDoc != null) {
                     final var raw = JavadocVisitor.extractMainDescFromJavadocText(fieldDoc,
                             this.config.isGetterSetterFromFieldFirst());
@@ -1401,7 +1410,7 @@ public final class JavaSourceProcessor {
         private String buildSetterDesc(final String methodName) {
             if (this.config.isGetterSetterFromField()) {
                 final var fieldName = this.generator.getFieldFromSetter(methodName);
-                final var fieldDoc = fieldName != null ? this.fieldJavadocMap.get(fieldName) : null;
+                final var fieldDoc = this.fieldJavadocMap.get(fieldName);
                 if (fieldDoc != null) {
                     final var raw = JavadocVisitor.extractMainDescFromJavadocText(fieldDoc,
                             this.config.isGetterSetterFromFieldFirst());
@@ -1420,9 +1429,6 @@ public final class JavaSourceProcessor {
          * @return the string
          */
         private static String lcFirst(final String s) {
-            if (s == null || s.isEmpty()) {
-                return s;
-            }
             return Character.toLowerCase(s.charAt(0)) + s.substring(1);
         }
 
@@ -1490,7 +1496,7 @@ public final class JavaSourceProcessor {
             this.addParameterTags(tags, node.parameters());
 
             // @return (non-void, non-constructor)
-            if (!node.isConstructor() && node.getReturnType2() != null) {
+            if (node.getReturnType2() != null) {
                 final var retType = node.getReturnType2().toString();
                 if (!"void".equals(retType)) {
                     String returnDesc;
@@ -1501,8 +1507,7 @@ public final class JavaSourceProcessor {
                         // For other getters derive @return text from field name
                         final var methodName = node.getName().getIdentifier();
                         final var fieldName = this.generator.getFieldFromGetter(methodName);
-                        returnDesc = fieldName != null ? this.generator.generateParamComment(fieldName)
-                                : this.generator.generateReturnComment(retType);
+                        returnDesc = this.generator.generateParamComment(fieldName);
                     }
                     tags.add("@return " + returnDesc);
                 }
@@ -1829,7 +1834,7 @@ public final class JavaSourceProcessor {
             final Set<String> presentThrows = new HashSet<>();
             var hasReturn = false;
             var hasDescription = false;
-            var hasBlockTags = false;
+            var firstTag = -1;
 
             for (final Object obj : existing.tags()) {
                 final var tag = (TagElement) obj;
@@ -1842,7 +1847,9 @@ public final class JavaSourceProcessor {
                     }
                     continue;
                 }
-                hasBlockTags = true;
+                if (firstTag < 0) {
+                    firstTag = tag.getStartPosition();
+                }
                 if ("@param".equals(tagName) && !tag.fragments().isEmpty()) {
                     final var rawTag = this.source.substring(tag.getStartPosition(),
                             tag.getStartPosition() + tag.getLength());
@@ -1887,17 +1894,10 @@ public final class JavaSourceProcessor {
             }
 
             if (!hasDescription && !description.isEmpty()) {
-                if (!hasBlockTags) {
+                if (firstTag < 0) {
                     final var indent = this.formatting.indent(node);
                     final var text = this.buildJavadocText(description, missing, indent, isField, false);
-                    final var off = existing.getStartPosition();
-                    final var lineStart = this.lineStartOffset(off);
-                    final var leading = this.source.substring(lineStart, off);
-                    if (leading.isBlank()) {
-                        this.edits.add(new JavadocEdit(lineStart, off - lineStart + existing.getLength(), text));
-                    } else {
-                        this.edits.add(new JavadocEdit(off, existing.getLength(), text.substring(indent.length())));
-                    }
+                    this.replaceExistingComment(existing.getStartPosition(), existing.getLength(), text, indent);
                     return;
                 }
                 if (this.isSingleLineJavadoc(existing)) {
@@ -1909,36 +1909,25 @@ public final class JavaSourceProcessor {
                     sb.append(indent).append("/**").append(this.lineSeparator);
                     sb.append(indent).append(" * ").append(description).append(this.lineSeparator);
                     sb.append(indent).append(" *").append(this.lineSeparator);
-                    for (final String existingLine : Splitter.on(Pattern.compile("\\R")).split(inner)) {
-                        final var line = existingLine.trim();
-                        if (!line.isEmpty()) {
-                            sb.append(indent).append(" * ")
-                                    .append(line.startsWith("*") ? line.substring(1).trim() : line)
-                                    .append(this.lineSeparator);
-                        }
-                    }
+                    sb.append(indent).append(" * ").append(inner).append(this.lineSeparator);
                     for (final String line : missing) {
                         sb.append(indent).append(" * ").append(line).append(this.lineSeparator);
                     }
                     sb.append(indent).append(" */");
-                    final var lineStart = this.lineStartOffset(existing.getStartPosition());
-                    this.edits.add(new JavadocEdit(lineStart,
-                            existing.getStartPosition() - lineStart + existing.getLength(), sb.toString()));
+                    this.replaceExistingComment(existing.getStartPosition(), existing.getLength(), sb.toString(),
+                            indent);
                     return;
                 }
-                final var firstTag = this.firstBlockTagOffset(existing);
-                if (firstTag >= 0) {
-                    final var indent = this.existingIndent(node, existing);
-                    final var tagLineStart = this.lineStartOffset(firstTag);
-                    final var openingLineStart = this.lineStartOffset(existing.getStartPosition());
-                    if (tagLineStart == openingLineStart) {
-                        final var insert = this.lineSeparator + indent + " * " + description + this.lineSeparator
-                                + indent + " *" + this.lineSeparator + indent + " *";
-                        this.edits.add(new JavadocEdit(existing.getStartPosition() + 3, 0, insert));
-                    } else {
-                        this.edits.add(new JavadocEdit(tagLineStart, 0, indent + " * " + description
-                                + this.lineSeparator + indent + " *" + this.lineSeparator));
-                    }
+                final var indent = this.existingIndent(node, existing);
+                final var tagLineStart = this.lineStartOffset(firstTag);
+                final var openingLineStart = this.lineStartOffset(existing.getStartPosition());
+                if (tagLineStart == openingLineStart) {
+                    final var insert = this.lineSeparator + indent + " * " + description + this.lineSeparator + indent
+                            + " *" + this.lineSeparator + indent + " *";
+                    this.edits.add(new JavadocEdit(existing.getStartPosition() + 3, 0, insert));
+                } else {
+                    this.edits.add(new JavadocEdit(tagLineStart, 0,
+                            indent + " * " + description + this.lineSeparator + indent + " *" + this.lineSeparator));
                 }
             }
             if (missing.isEmpty()) {
@@ -1963,7 +1952,7 @@ public final class JavaSourceProcessor {
             if (!closingOnOwnLine) {
                 sb.append(this.lineSeparator);
             }
-            if (!hasBlockTags && hasDescription) {
+            if (firstTag < 0 && hasDescription) {
                 final var previousEnd = closingOnOwnLine ? closeLineStart : editStart;
                 var previousStart = previousEnd;
                 if (closingOnOwnLine && previousStart > 0 && this.source.charAt(previousStart - 1) == '\n') {
@@ -2018,25 +2007,6 @@ public final class JavaSourceProcessor {
             return !raw.contains("\n") && !raw.contains("\r");
         }
 
-        /**
-         * First block tag offset.
-         *
-         * @param existing
-         *            the existing
-         *
-         * @return the int
-         */
-        private int firstBlockTagOffset(final Javadoc existing) {
-            var first = -1;
-            for (final Object obj : existing.tags()) {
-                final var tag = (TagElement) obj;
-                if (tag.getTagName() != null && (first < 0 || tag.getStartPosition() < first)) {
-                    first = tag.getStartPosition();
-                }
-            }
-            return first;
-        }
-
         // -------------------------------------------------------------------------
         // Formatting helpers
         // -------------------------------------------------------------------------
@@ -2060,46 +2030,25 @@ public final class JavaSourceProcessor {
         private String buildJavadocText(final String description, final List<String> tagLines, final String indent,
                 final boolean isField, final boolean markdown) {
             final var hasDesc = !description.isEmpty();
-            if (markdown) {
-                if (isField && this.config.isSingleLineComment() && tagLines.isEmpty() && hasDesc) {
-                    return indent + "/// " + description;
-                }
-                final var marker = indent + "///";
-                final var sb = new StringBuilder();
-                if (hasDesc) {
-                    sb.append(marker).append(' ').append(description).append(this.lineSeparator);
-                }
-                if (!tagLines.isEmpty()) {
-                    if (hasDesc) {
-                        sb.append(marker).append(this.lineSeparator);
-                    }
-                    for (final String tag : tagLines) {
-                        sb.append(marker).append(' ').append(tag).append(this.lineSeparator);
-                    }
-                }
-                sb.append(marker);
-                return sb.toString();
+            // Fields never have generated block tags. Empty descriptions are filtered by addJavadocEdit.
+            if (isField && this.config.isSingleLineComment()) {
+                return indent + (markdown ? "/// " + description : "/** " + description + " */");
             }
-            // Single-line format is only used for fields (not types, methods, constructors)
-            if (isField && this.config.isSingleLineComment() && tagLines.isEmpty() && hasDesc) {
-                return indent + "/** " + description + " */";
-            }
-
+            final var marker = indent + (markdown ? "///" : " *");
             final var sb = new StringBuilder();
-            sb.append(indent).append("/**").append(this.lineSeparator);
+            if (!markdown) {
+                sb.append(indent).append("/**").append(this.lineSeparator);
+            }
             if (hasDesc) {
-                sb.append(indent).append(" * ").append(description).append(this.lineSeparator);
-            }
-            if (!tagLines.isEmpty()) {
-                if (hasDesc) {
-                    sb.append(indent).append(" *").append(this.lineSeparator);
-                }
-                for (final String tag : tagLines) {
-                    sb.append(indent).append(" * ").append(tag).append(this.lineSeparator);
+                sb.append(marker).append(' ').append(description).append(this.lineSeparator);
+                if (!tagLines.isEmpty()) {
+                    sb.append(marker).append(this.lineSeparator);
                 }
             }
-            sb.append(indent).append(" */");
-            return sb.toString();
+            for (final String tag : tagLines) {
+                sb.append(marker).append(' ').append(tag).append(this.lineSeparator);
+            }
+            return sb.append(indent).append(markdown ? "///" : " */").toString();
         }
 
         /**
@@ -2140,5 +2089,86 @@ public final class JavaSourceProcessor {
             }
             return this.config.isVisibilityPackage(); // package-private
         }
+    }
+
+    /**
+     * Checks for framework annotations.
+     *
+     * @param node
+     *            candidate class or method
+     *
+     * @return whether an annotation could indicate framework-managed construction
+     */
+    private static boolean hasAnnotation(final BodyDeclaration node) {
+        for (final Object modifier : node.modifiers()) {
+            if (modifier instanceof Annotation) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks declaration-level documentation exclusions.
+     *
+     * @param modifiers
+     *            annotations and modifiers of a declaration
+     * @param config
+     *            processing options
+     *
+     * @return whether to skip documentation for this declaration and its descendants
+     */
+    private static boolean excluded(final List<?> modifiers, final JautodocConfiguration config) {
+        for (final Object item : modifiers) {
+            if (item instanceof Annotation annotation) {
+                final var name = annotation.getTypeName().getFullyQualifiedName();
+                final var simple = name.substring(name.lastIndexOf('.') + 1);
+                if (config.getExcludedAnnotations().contains(name)
+                        || config.getExcludedAnnotations().contains(simple)) {
+                    return true;
+                }
+                if ("SuppressWarnings".equals(simple) && annotation.toString().contains("\"jautodoc\"")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** JUnit annotations that identify a test container or an executable test. */
+    private static final Set<String> TEST_ANNOTATIONS = Set.of("Test", "RepeatedTest", "ParameterizedTest",
+            "TestFactory", "TestTemplate", "Nested", "RunWith", "Testable", "ParameterizedClass");
+
+    /**
+     * Recognizes imported and qualified JUnit annotations.
+     *
+     * @param declaration
+     *            candidate class or method
+     * @param unit
+     *            containing compilation unit
+     *
+     * @return whether a JUnit test annotation is present
+     */
+    private static boolean hasTestAnnotation(final BodyDeclaration declaration, final CompilationUnit unit) {
+        for (final Object modifier : declaration.modifiers()) {
+            if (modifier instanceof Annotation annotation) {
+                final var name = annotation.getTypeName().getFullyQualifiedName();
+                final var simple = name.substring(name.lastIndexOf('.') + 1);
+                if (!TEST_ANNOTATIONS.contains(simple)) {
+                    continue;
+                }
+                if (name.startsWith("org.junit.")) {
+                    return true;
+                }
+                for (final Object item : unit.imports()) {
+                    final var imported = (ImportDeclaration) item;
+                    final var path = imported.getName().getFullyQualifiedName();
+                    if (path.startsWith("org.junit.") && (imported.isOnDemand() || path.endsWith("." + name))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.github.hazendaz.maven.jautodoc_maven_plugin;
 
@@ -76,6 +76,11 @@ class HelpMojoTest {
         Assertions.assertTrue(info.contains("indentation (Default: spaces)"), info);
         Assertions.assertTrue(info.contains("indentationSize (Default: 4)"), info);
         Assertions.assertTrue(info.contains("spaces or tabs"), info);
+        for (final var name : java.util.List.of("check", "dryRun", "headerText", "normalizeIndentation",
+                "includeTestSources", "includeGeneratedSources", "includeIntegrationTestSources", "excludes",
+                "excludedAnnotations", "encoding", "makeUtilityConstructorsPrivate")) {
+            Assertions.assertTrue(info.contains(name), name);
+        }
         Assertions.assertTrue(info.contains("skip"), "Skip parameter should be listed");
     }
 
@@ -181,5 +186,27 @@ class HelpMojoTest {
         private String info() {
             return String.join(System.lineSeparator(), this.infoLines);
         }
+    }
+
+    /**
+     * Falls back to readable help with invalid dimensions.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             if the test setup or goal fails
+     */
+    @Test
+    @InjectMojo(goal = "help")
+    @MojoParameter(name = "lineLength", value = "0")
+    @MojoParameter(name = "indentSize", value = "-1")
+    void fallsBackToReadableHelpWithInvalidDimensions(final HelpMojo mojo) throws Exception {
+        final var log = org.mockito.Mockito.mock(Log.class);
+        mojo.setLog(log);
+        mojo.execute();
+        org.mockito.Mockito.verify(log).warn(org.mockito.Mockito.contains("lineLength"));
+        org.mockito.Mockito.verify(log).warn(org.mockito.Mockito.contains("indentSize"));
+        org.mockito.Mockito.verify(log, org.mockito.Mockito.never()).info(org.mockito.Mockito.any(CharSequence.class));
     }
 }

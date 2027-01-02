@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -44,9 +44,11 @@ final class BlockTagOrdering {
      */
     static String order(final String text, final List<Integer> starts, final int end, final List<String> required,
             final String lineSeparator, final String marker) {
-        if (starts.size() < 2) {
+        if (starts.isEmpty()) {
             return text;
         }
+        final var descriptions = descriptions(required);
+        final var completed = new StringBuilder();
         final var tags = new ArrayList<Entry>();
         final var firstLineStart = lineStart(text, starts.get(0));
         final var firstPrefix = text.substring(firstLineStart, starts.get(0));
@@ -55,14 +57,26 @@ final class BlockTagOrdering {
         for (var i = 0; i < starts.size(); i++) {
             final var start = i == 0 ? firstStart : lineStart(text, starts.get(i));
             final var next = i + 1 < starts.size() ? lineStart(text, starts.get(i + 1)) : end;
-            if (next < starts.get(i) || start > starts.get(i)) {
+            if (next <= starts.get(i)) {
                 return text;
             }
             final var matcher = TAG.matcher(text.substring(starts.get(i), next));
             if (!matcher.lookingAt()) {
                 return text;
             }
+            // Only parser-identified block tags qualify. A continuation or inline link counts as content.
+            final int offset = starts.get(i);
+            final var body = text.substring(offset, next);
+            final var key = body.replaceAll("(?m)^\\h*(?:\\*|///)\\h*", "").stripTrailing()
+                    .replaceFirst("^@exception\\b", "@throws").replaceAll("\\s+", " ")
+                    .replaceAll("<\\s*([^<>\\s]+)\\s*>", "<$1>");
+            final var description = descriptions.get(key);
             var chunk = text.substring(start, next);
+            if (description != null) {
+                final int insertion = offset - start + body.lines().findFirst().orElseThrow().stripTrailing().length();
+                chunk = new StringBuilder(chunk).insert(insertion, description).toString();
+            }
+            completed.append(chunk);
             if (openingLine && i == 0) {
                 chunk = marker + chunk;
             }
@@ -74,19 +88,12 @@ final class BlockTagOrdering {
         sorted.sort(Comparator.comparingInt(BlockTagOrdering::group)
                 .thenComparingInt(tag -> declarationIndex(tag, required)));
         if (sorted.equals(tags)) {
-            return text;
+            return text.substring(0, firstStart) + completed + text.substring(end);
         }
-        final var endsWithNewline = end > firstStart && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r');
+        final var endsWithNewline = (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r');
         final var result = new StringBuilder();
         if (openingLine) {
-            result.append(text, 0, starts.get(0)).append(lineSeparator);
-            // Do not retain whitespace between the opening delimiter and the first tag.
-            final var openingEnd = result.length() - lineSeparator.length();
-            var trimmedEnd = openingEnd;
-            while (trimmedEnd > 0 && (result.charAt(trimmedEnd - 1) == ' ' || result.charAt(trimmedEnd - 1) == '\t')) {
-                trimmedEnd--;
-            }
-            result.delete(trimmedEnd, openingEnd);
+            result.append(text.substring(0, starts.get(0)).stripTrailing()).append(lineSeparator);
         } else {
             result.append(text, 0, firstStart);
         }
@@ -177,5 +184,24 @@ final class BlockTagOrdering {
      *            the text
      */
     private record Entry(String name, String argument, String text) {
+    }
+
+    /**
+     * Indexes generated descriptions for completing existing tags.
+     *
+     * @param required
+     *            tags generated from the declaration
+     *
+     * @return description suffixes keyed by tag and, where applicable, argument
+     */
+    private static java.util.Map<String, String> descriptions(final List<String> required) {
+        final var result = new java.util.HashMap<String, String>();
+        for (final var line : required) {
+            final var split = line.startsWith("@return ") ? 7 : line.indexOf(' ', line.indexOf(' ') + 1);
+            if (split > 0 && !line.substring(split).isBlank()) {
+                result.put(line.substring(0, split), line.substring(split));
+            }
+        }
+        return result;
     }
 }

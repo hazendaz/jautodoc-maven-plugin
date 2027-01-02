@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core;
 
@@ -247,7 +247,7 @@ class ImplicitConstructorTest {
         for (final var name : List.of("Checked", "Unchecked", "Failure", "Direct", "Indirect")) {
             Assertions.assertFalse(declarations.get(name).contains("constructor:" + name), name + "\n" + result);
         }
-        Assertions.assertTrue(result.contains("private Utility()"), result);
+        Assertions.assertTrue(result.contains("public Utility()"), result);
         Assertions.assertEquals(result, engine.processSource(result));
 
         final var cases = this.tempDir.resolve("Cases.java");
@@ -258,6 +258,7 @@ class ImplicitConstructorTest {
                 import fixtures.Cases;
                 public class Client {
                     public static int exercise() {
+                        new Cases.Utility();
                         int caught = 0;
                         try { throw new Cases.Checked(); } catch (Cases.Checked e) { caught++; }
                         try { throw new Cases.Unchecked(); } catch (Cases.Unchecked e) { caught++; }
@@ -1063,6 +1064,7 @@ class ImplicitConstructorTest {
      */
     private static JautodocConfiguration enabled() {
         final var cfg = new JautodocConfiguration();
+        cfg.setMakeUtilityConstructorsPrivate(true);
         cfg.setGenerateImplicitConstructors(true);
         return cfg;
     }

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc;
 
@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
 /**
  * The Class JautodocMojo.
  */
-@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresDependencyResolution = ResolutionScope.COMPILE)
+@Mojo(name = "jautodoc", defaultPhase = LifecyclePhase.PROCESS_SOURCES, requiresDependencyResolution = ResolutionScope.TEST)
 public class JautodocMojo extends AbstractMojo {
 
     /** The logger. */
@@ -162,6 +162,50 @@ public class JautodocMojo extends AbstractMojo {
     @Parameter(defaultValue = "true", property = "getterSetterFromFieldReplace")
     private boolean getterSetterFromFieldReplace;
 
+    /** Opt into narrowing access for static utility classes. */
+    @Parameter(defaultValue = "false", property = "makeUtilityConstructorsPrivate")
+    private boolean makeUtilityConstructorsPrivate;
+
+    /** Normalize leading indentation without formatting the entire file. */
+    @Parameter(defaultValue = "false", property = "normalizeIndentation")
+    private boolean normalizeIndentation;
+
+    /** Report changes without writing files. */
+    @Parameter(defaultValue = "false", property = "dryRun")
+    private boolean dryRun;
+
+    /** Fail on pending edits or processing failures without writing files. */
+    @Parameter(defaultValue = "false", property = "check")
+    private boolean check;
+
+    /** Include test sources. */
+    @Parameter(defaultValue = "true", property = "includeTestSources")
+    private boolean includeTestSources = true;
+
+    /** Include generated source directories. */
+    @Parameter(defaultValue = "false", property = "includeGeneratedSources")
+    private boolean includeGeneratedSources;
+
+    /** Include integration test projects under src/it. */
+    @Parameter(defaultValue = "false", property = "includeIntegrationTestSources")
+    private boolean includeIntegrationTestSources;
+
+    /** Additional Ant-style file exclusions relative to the module. */
+    @Parameter
+    private List<String> excludes;
+
+    /** Annotation names to skip along with their descendants. */
+    @Parameter
+    private List<String> excludedAnnotations;
+
+    /** Text for the generated file header. */
+    @Parameter(property = "headerText")
+    private String headerText;
+
+    /** Source encoding, defaulting to UTF-8 when unset. */
+    @Parameter(property = "encoding", defaultValue = "${project.build.sourceEncoding}")
+    private String encoding;
+
     /** Add file header. */
     @Parameter(defaultValue = "false", property = "addHeader")
     private boolean addHeader;
@@ -210,6 +254,8 @@ public class JautodocMojo extends AbstractMojo {
             final List<String> classpath = new ArrayList<>();
             if (this.generateImplicitConstructors && this.project != null) {
                 classpath.addAll(this.project.getCompileClasspathElements());
+                configuration.setTestClasspath(this.project.getTestClasspathElements().stream()
+                        .filter(java.util.Objects::nonNull).filter(path -> Files.exists(Path.of(path))).toList());
                 final var outputDirectory = this.project.getBuild().getOutputDirectory();
                 if (outputDirectory != null && Files.notExists(Path.of(outputDirectory))) {
                     classpath.remove(outputDirectory);
@@ -220,6 +266,10 @@ public class JautodocMojo extends AbstractMojo {
             final var engine = new StandaloneJautodocEngine(configuration, classpath, mainRoots, testRoots,
                     this.logger::warn);
             final var rc = engine.process(files.stream().map(File::toPath).collect(Collectors.toList()));
+            if (this.check && (rc.getModifiedCount() + rc.getFailCount() + rc.getReadOnlyCount() > 0)) {
+                throw new MojoFailureException("Jautodoc check failed: " + rc.getModifiedCount() + " pending, "
+                        + rc.getFailCount() + " failed, " + rc.getReadOnlyCount() + " read-only");
+            }
             final var elapsed = (System.currentTimeMillis() - startClock) / 1000;
             this.logger.info("Formatting: {} {} processed, {} modified, {} failed, {} read-only skipped ({}s)",
                     rc.getProcessedCount(), rc.getProcessedCount() == 1 ? "file" : "files", rc.getModifiedCount(),
@@ -246,6 +296,16 @@ public class JautodocMojo extends AbstractMojo {
         if (this.useMarkdown && javaLanguageLevel < 23) {
             throw new IllegalArgumentException("useMarkdown requires the project compiler source/release level "
                     + "to be Java 23 or newer; detected Java " + javaLanguageLevel);
+        }
+        configuration.setMakeUtilityConstructorsPrivate(this.makeUtilityConstructorsPrivate);
+        configuration.setNormalizeIndentation(this.normalizeIndentation);
+        configuration.setDryRun(this.dryRun || this.check);
+        configuration.setHeaderText(this.headerText);
+        if (this.encoding != null && !this.encoding.isBlank()) {
+            configuration.setEncoding(this.encoding);
+        }
+        if (this.excludedAnnotations != null) {
+            configuration.setExcludedAnnotations(this.excludedAnnotations);
         }
         configuration.setAddHeader(this.addHeader);
         configuration.setAddTodoForAutodoc(this.addTodoForAutodoc);
@@ -306,6 +366,21 @@ public class JautodocMojo extends AbstractMojo {
         final var ds = new DirectoryScanner();
         ds.setBasedir(newBasedir);
         ds.setIncludes(includes.toArray(new String[0]));
+        final List<String> omitted = new ArrayList<>(List.of("src/test/resources/**", "src/main/resources/**"));
+        if (this.excludes != null) {
+            omitted.addAll(this.excludes);
+        }
+        if (!this.includeIntegrationTestSources) {
+            omitted.add("src/it/**");
+        }
+        if (!this.includeTestSources) {
+            omitted.add("src/test/**");
+            omitted.add("**/generated-test-sources/**");
+        }
+        if (!this.includeGeneratedSources) {
+            omitted.addAll(List.of("**/target/**", "**/generated-sources/**", "**/generated-test-sources/**"));
+        }
+        ds.setExcludes(omitted.toArray(String[]::new));
         ds.addDefaultExcludes();
         ds.setCaseSensitive(false);
         ds.setFollowSymlinks(false);
@@ -314,6 +389,14 @@ public class JautodocMojo extends AbstractMojo {
         final var base = newBasedir.toPath().toAbsolutePath().normalize();
         final List<Path> moduleDirectories = new ArrayList<>();
         if (this.project != null) {
+            final var build = this.project.getBuild();
+            if (!this.includeGeneratedSources && build != null && build.getDirectory() != null) {
+                moduleDirectories.add(base.resolve(build.getDirectory()).normalize());
+            }
+            if (!this.includeTestSources) {
+                this.project.getTestCompileSourceRoots().stream().map(base::resolve).map(Path::normalize)
+                        .forEach(moduleDirectories::add);
+            }
             for (final var module : this.project.getModules()) {
                 var modulePath = base.resolve(module).normalize();
                 if (Files.isRegularFile(modulePath)) {

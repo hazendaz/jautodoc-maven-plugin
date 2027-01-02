@@ -7,6 +7,7 @@
 package test;
 
 // Do not javadoc this class as used for testing
+@SuppressWarnings("jautodoc")
 public class SkipSample {
 
     public SkipSample() {

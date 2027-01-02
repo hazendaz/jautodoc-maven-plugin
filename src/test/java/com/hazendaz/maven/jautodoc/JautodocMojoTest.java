@@ -82,6 +82,11 @@ class JautodocMojoTest {
         JautodocMojoTest.setField(mojo, "basedir", basedir.toFile());
 
         final Path javaFile = basedir.resolve("src/main/java/test/Sample.java");
+        final var protectedSource = Files.readString(javaFile);
+        mojo.execute();
+        Assertions.assertEquals(protectedSource, Files.readString(javaFile));
+        // Exercise ordinary generation on an unmarked copy only.
+        Files.writeString(javaFile, protectedSource.replace("@SuppressWarnings(\"jautodoc\")", ""));
 
         mojo.execute();
 
@@ -205,6 +210,7 @@ class JautodocMojoTest {
     @Test
     @InjectMojo(goal = "jautodoc")
     @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    @MojoParameter(name = "makeUtilityConstructorsPrivate", value = "true")
     void generatesPrivateUtilityConstructor(final JautodocMojo mojo) throws Exception {
         final var file = this.tempDir.resolve("Example.java");
         Files.writeString(file, "public final class Example {\n    public static void run() {}\n}\n");
@@ -252,6 +258,8 @@ class JautodocMojoTest {
      * @throws Exception
      *             the exception
      */
+    @Test
+    @InjectMojo(goal = "jautodoc")
     void defaultMojoDocumentsAnnotatedPackagePrivateTestClass(final JautodocMojo mojo) throws Exception {
         final var directory = this.tempDir.resolve("src/test/java");
         Files.createDirectories(directory);
@@ -925,6 +933,9 @@ class JautodocMojoTest {
         final var testRoot = Files.createDirectories(this.tempDir.resolve("src/test/java/example"));
         final var main = mainRoot.resolve("Base.java");
         final var test = testRoot.resolve("Derived.java");
+        final var scoped = testRoot.resolve("TestChild.java");
+        Files.writeString(scoped, "package example; public class TestChild extends external.TestBase {}");
+        final var testJar = this.makeExternalJar("TestBase", "public TestBase() {}");
         Files.writeString(main, "package example; public class Base extends external.TransitiveBase {}\n");
         Files.writeString(test, "package example; public class Derived extends Base {}\n");
 
@@ -953,7 +964,8 @@ class JautodocMojoTest {
         project.setArtifacts(
                 Set.of(transitive, JautodocMojoTest.artifact("provided", Artifact.SCOPE_PROVIDED, providedJar),
                         JautodocMojoTest.artifact("system", Artifact.SCOPE_SYSTEM, systemJar),
-                        JautodocMojoTest.artifact("runtime", Artifact.SCOPE_RUNTIME, runtimeJar)));
+                        JautodocMojoTest.artifact("runtime", Artifact.SCOPE_RUNTIME, runtimeJar),
+                        JautodocMojoTest.artifact("test", Artifact.SCOPE_TEST, testJar)));
         final var classpath = project.getCompileClasspathElements();
         Assertions.assertTrue(
                 classpath.containsAll(List.of(transitiveJar.toString(), providedJar.toString(), systemJar.toString())));
@@ -972,6 +984,8 @@ class JautodocMojoTest {
         Assertions.assertFalse(result.contains("RuntimeScoped()"), result);
         Assertions.assertTrue(Files.readString(test).contains("Derived()"), Files.readString(test));
         Mockito.verify(log).warn(Mockito.contains("superclass external.RuntimeBase cannot be resolved"));
+        Assertions.assertTrue(Files.readString(scoped).contains("TestChild()"), Files.readString(scoped));
+        assertArchiveReleased(testJar);
         for (final var jar : List.of(transitiveJar, providedJar, systemJar, runtimeJar)) {
             JautodocMojoTest.assertArchiveReleased(jar);
         }
@@ -1229,17 +1243,17 @@ class JautodocMojoTest {
     }
 
     /**
-     * The generated descriptor asks Maven to resolve compile dependencies.
+     * The generated descriptor asks Maven to resolve test dependencies.
      *
      * @throws Exception
      *             the exception
      */
     @Test
-    void descriptorRequestsCompileDependencyResolution() throws Exception {
+    void descriptorRequestsTestDependencyResolution() throws Exception {
         final var descriptor = Files.readString(Path.of("target/classes/META-INF/maven/plugin.xml"));
         final var goal = descriptor.substring(descriptor.indexOf("<goal>jautodoc</goal>"));
         Assertions.assertTrue(goal.substring(0, goal.indexOf("</mojo>"))
-                .contains("<requiresDependencyResolution>compile</requiresDependencyResolution>"));
+                .contains("<requiresDependencyResolution>test</requiresDependencyResolution>"));
     }
 
     /**
@@ -1469,5 +1483,110 @@ class JautodocMojoTest {
         Mockito.when(project.getModules()).thenReturn(List.of(".", "../sibling", "child/custom.xml"));
         setField(mojo, "project", project);
         Assertions.assertEquals(List.of(parent.toFile()), mojo.addCollectionFiles(tempDir.toFile()));
+    }
+
+    /**
+     * Protects fixtures and build directories.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             if the test setup or goal fails
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void protectsFixturesAndBuildDirectories(final JautodocMojo mojo) throws Exception {
+        final var project = new MavenProject();
+        project.getBuild().setDirectory("output");
+        project.addTestCompileSourceRoot(tempDir.resolve("extraTests").toString());
+        setField(mojo, "project", project);
+        setField(mojo, "basedir", tempDir.toFile());
+        setField(mojo, "excludes", List.of("vendor/**"));
+        for (final var dir : List.of("target/generated-sources", "output/other", "src/it/project", "src/main/resources",
+                "src/test/resources", "vendor", "extraTests", "src/test/java", "src/main/java",
+                "generated-test-sources")) {
+            Files.createFile(Files.createDirectories(tempDir.resolve(dir)).resolve("A.java"));
+        }
+        Assertions.assertEquals(3, mojo.addCollectionFiles(tempDir.toFile()).size());
+        setField(mojo, "includeTestSources", false);
+        Assertions.assertEquals(List.of(tempDir.resolve("src/main/java/A.java").toFile()),
+                mojo.addCollectionFiles(tempDir.toFile()));
+        setField(mojo, "includeGeneratedSources", true);
+        setField(mojo, "includeIntegrationTestSources", true);
+        Assertions.assertEquals(4, mojo.addCollectionFiles(tempDir.toFile()).size());
+    }
+
+    /**
+     * Checks pending changes and applies header with project encoding.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             if the test setup or goal fails
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "dryRun", value = "true")
+    @MojoParameter(name = "headerText", value = "Example notice")
+    @MojoParameter(name = "addHeader", value = "true")
+    @MojoParameter(name = "encoding", value = "ISO-8859-1")
+    @MojoParameter(name = "normalizeIndentation", value = "true")
+    void checksPendingChangesAndAppliesHeaderWithProjectEncoding(final JautodocMojo mojo) throws Exception {
+        final var file = tempDir.resolve("Cafe.java");
+        final var source = "class Cafe {\n\tString text = \"caf\u00e9\";\n}\n";
+        final var encoding = StandardCharsets.ISO_8859_1;
+        Files.writeString(file, source, encoding);
+        setField(mojo, "basedir", tempDir.toFile());
+        setField(mojo, "excludedAnnotations", List.of("Skip"));
+        mojo.execute();
+        Assertions.assertEquals(source, Files.readString(file, encoding));
+        setField(mojo, "dryRun", false);
+        setField(mojo, "check", true);
+        Assertions.assertThrows(org.apache.maven.plugin.MojoFailureException.class, mojo::execute);
+        Assertions.assertEquals(source, Files.readString(file, encoding));
+        setField(mojo, "check", false);
+        mojo.execute();
+        final var result = Files.readString(file, encoding);
+        Assertions.assertTrue(result.contains("Example notice"), result);
+        Assertions.assertTrue(result.contains("    String text = \"caf\u00e9\";"), result);
+        setField(mojo, "check", true);
+        mojo.execute();
+        Assertions.assertEquals(result, Files.readString(file, encoding));
+    }
+
+    /**
+     * Resolves composite compiler versions and rejects cycles.
+     */
+    @Test
+    void resolvesCompositeCompilerVersionsAndRejectsCycles() {
+        final var properties = new Properties();
+        properties.setProperty("maven.compiler.release", "${major}${minor}");
+        properties.setProperty("major", "2");
+        properties.setProperty("minor", "5");
+        Assertions.assertEquals(25, JavaCompilerLevel.determine(properties));
+        properties.setProperty("major", "${major}");
+        Assertions.assertThrows(IllegalArgumentException.class, () -> JavaCompilerLevel.determine(properties));
+    }
+
+    /**
+     * Validates encoding even with no files.
+     *
+     * @param mojo
+     *            injected goal
+     *
+     * @throws Exception
+     *             if the test setup or goal fails
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void validatesEncodingEvenWithNoFiles(final JautodocMojo mojo) throws Exception {
+        setField(mojo, "basedir", tempDir.toFile());
+        setField(mojo, "session", Mockito.mock(MavenSession.class));
+        setField(mojo, "encoding", " ");
+        mojo.execute();
+        setField(mojo, "encoding", "invalid charset");
+        Assertions.assertThrows(MojoFailureException.class, mojo::execute);
     }
 }

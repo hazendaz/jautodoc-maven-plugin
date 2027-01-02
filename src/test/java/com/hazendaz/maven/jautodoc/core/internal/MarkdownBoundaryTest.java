@@ -64,7 +64,7 @@ class MarkdownBoundaryTest {
         final var tags = List.of("@param ", "@throws ", "@see Example", "@throws E error", "@param x value",
                 "@param y other");
         Assertions.assertEquals(
-                "/// @param <T\n/// @param x\n/// @param y other\n/// @param\n/// @exception E\n/// @throws",
+                "/// @param <T\n/// @param x value\n/// @param y other\n/// @param\n/// @exception E error\n/// @throws",
                 MarkdownJavadoc.complete(source, "", "", tags, "\n"));
         Assertions.assertEquals("///\n/// @return value",
                 MarkdownJavadoc.complete("///", "", "", List.of("@return value"), "\n"));

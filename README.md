@@ -8,7 +8,7 @@
 ![hazendaz](src/site/resources/images/hazendaz-banner.jpg)
 
 JAutodoc Maven Plugin scans Java source files and generates or maintains traditional Javadoc or Java Markdown
-documentation comments. It can also process file headers through its standalone engine. It runs as a Maven goal and
+documentation comments. It can also process file headers through Maven or its standalone engine. It runs as a Maven goal and
 does not require an Eclipse installation, an Eclipse workspace, or the original Eclipse plugin.
 
 The project is a separate Maven implementation inspired by the
@@ -74,13 +74,14 @@ using Lombok's `@NoArgsConstructor`, `@RequiredArgsConstructor`, or `@AllArgsCon
 unless constructor generation is disabled with `access = AccessLevel.NONE`. Classes using Lombok's
 `@UtilityClass` are also left to Lombok. Classes are skipped with a warning if JDT
 detects an invalid implicit superclass call or cannot resolve their superclass. For Maven projects, JDT resolves types
-using the project's compile classpath and configured main and test source roots, as well as JDK classes. Parent projects
+using the project's compile and test classpaths and configured source roots, as well as JDK classes. Parent projects
 do not process sources inside declared child modules; each module uses its own dependencies and source roots.
 
-For a final class with at least one declared field or method, all fields and methods static, and no instance
-initializer, the generated constructor is private and includes a comment discouraging instantiation. Throwable
-subclasses matching these criteria retain their implicit constructors instead. Empty final classes retain their ordinary
-implicit-constructor visibility.
+Generated constructors preserve the accessibility of the implicit constructor by default. Setting
+`makeUtilityConstructorsPrivate=true` opts into a change that can break callers. It applies only to final classes
+with at least one field or method, exclusively static fields and methods, no instance initializer, no explicit
+superclass or interfaces, and no annotations on the class or its methods. Static-only throwable subclasses
+retain their implicit constructors. Classes with recognized JUnit test or container annotations retain their implicit constructors. Their declarations and test methods still receive documentation.
 
 Constructors are inserted after the last field, or before the first method if there are no fields. If methods already
 precede fields, the last field takes precedence; existing declarations are never reordered.
@@ -230,8 +231,30 @@ annotations.
 | `<basedir>` | None; Maven-injected and read-only | `java.io.File` | `${project.basedir}` | Root directory scanned recursively for `**/*.java`. It is not user-configurable. The scanner uses default excludes, matches case-insensitively, and does not follow symbolic links. |
 
 Files that are not found by the directory scanner are not counted. For files passed to the engine, it reads and writes
-UTF-8, skips read-only files, and writes only when the processed content changes. Individual file failures are logged;
+using the configured encoding, skips read-only files, and writes only when the processed content changes. Individual file failures are logged;
 the final summary reports processed, modified, failed, and read-only-skipped counts.
+
+### Source selection and safe previews
+
+| Parameter | Default | Behavior |
+|---|---|---|
+| `includeTestSources` | true | Include `src/test` and registered test roots. |
+| `includeGeneratedSources` | false | Allow Maven build directories, `target`, `generated-sources` and `generated-test-sources`. |
+| `includeIntegrationTestSources` | false | Allow projects under `src/it`. |
+| `excludes` | empty | Additional Ant patterns, e.g. `<excludes><exclude>vendor/**</exclude></excludes>`. |
+| `excludedAnnotations` | Generated | Replace the annotation list with simple or source-qualified names, e.g. `<excludedAnnotations><excludedAnnotation>Internal</excludedAnnotation></excludedAnnotations>`. |
+| `normalizeIndentation` | false | Convert leading spaces and tabs to the configured style at the same visual column. Preserve text blocks and comment contents. |
+| `encoding` | project.build.sourceEncoding or UTF-8 | Charset for source files. |
+| `dryRun` | false | Preview changes without writes. Modified counts describe pending edits. |
+| `check` | false | Fail on pending edits or file errors without writing. |
+| `makeUtilityConstructorsPrivate` | false | Allow private constructors for eligible utility classes when generation is enabled. |
+
+Use the parameter name as the command-line property for scalar options, e.g. `-DdryRun=true` or `-Dcheck=true`.
+Resource directories under `src/main/resources` and `src/test/resources` are excluded. Mark a declaration with
+`@SuppressWarnings("jautodoc")` to skip its Javadoc and constructor generation, including nested declarations.
+This marker requires no extra artifact. File-wide header processing and formatting still apply. Use path exclusions
+to prevent any file changes. In complete mode empty parameter, return and exception descriptions are filled in
+both comment styles. Existing descriptions and continuation lines are preserved.
 
 ### Processing mode and visibility
 
@@ -307,7 +330,7 @@ to the whole declaration.
 | `<useEclipseFormatter>` | `useEclipseFormatter` | `boolean` | `false` | Run the Eclipse JDT code formatter over the whole compilation unit after header and Javadoc processing. |
 
 Generated comments and constructors use the detected line separator from the source (LF, CRLF, or CR). Existing
-indentation and source formatting are not otherwise rewritten unless the optional formatter is enabled. The source
+indentation can also be normalized separately with `normalizeIndentation`. The source
 parser keeps its Java 21 baseline for traditional projects and uses the configured Java 23+ level for Markdown
 projects, capped at the latest syntax level supported by the bundled Eclipse JDT. The plugin itself requires Java 25
 to run; that runtime requirement is independent of the project's compiler level.
@@ -320,16 +343,13 @@ to run; that runtime requirement is independent of the project's compiler level.
 | `<replaceHeader>` | `replaceHeader` | `boolean` | `false` | With `<addHeader>true</addHeader>` and nonblank header text, replace a detected leading block-comment header. |
 | `<multiCommentHeader>` | `multiCommentHeader` | `boolean` | `false` | With header processing enabled and nonblank header text, use `/** ... */` rather than `/* ... */`. |
 | `<headerOnly>` | `headerOnly` | `boolean` | `false` | Skip all Javadoc and implicit-constructor processing after the header pass. |
+| `<headerText>` | `headerText` | `String` | empty | Supply plain header text without block delimiters. Enable `addHeader` to use it. |
 
-**Current Maven-goal limitation:** the engine supports header insertion and replacement when supplied with header text,
-but the Mojo exposes no `headerText` parameter and initializes the text as empty. The header processor intentionally
-does nothing for blank text. Consequently, `addHeader`, `replaceHeader`, `multiCommentHeader`, and `headerOnly` cannot
-produce a header through Maven configuration at present; `headerOnly` simply suppresses Javadoc generation. Do not
-expect these options to provide a usable Maven header until the public Mojo configuration adds a header-text input.
+Blank header text leaves existing headers unchanged. For example, use `<addHeader>true</addHeader>` with
+`<headerText>Copyright Example</headerText>`.
 
 At the engine level, a detected header is the first block comment after leading whitespace. An existing header is kept
-unless replacement is enabled; otherwise nonblank configured text is wrapped in a block comment. This behavior is
-covered by engine tests, but does not override the Maven-goal limitation above.
+unless replacement is enabled; otherwise nonblank configured text is wrapped in a block comment.
 
 ## Feature details and limitations
 
@@ -341,8 +361,7 @@ for visibility filtering. It generates short descriptions from declaration names
 according to the selected mode. It does not claim semantic documentation or complete feature parity with Eclipse
 JAutodoc.
 
-Records are not visited by the current source processor and do not receive generated type, field, or method comments.
-The processor uses JDT’s Java 21 AST level; syntax introduced after Java 21 is not a verified input format.
+Record components are documented on the record declaration. The parser uses a Java 21 baseline and selects a newer JDT language level for Java 23 and later.
 
 ### Implicit constructors
 
@@ -355,10 +374,9 @@ Generated constructors match the class’s accessibility. They are inserted afte
 when there are no fields, or at the end when neither exists. If methods precede fields, the last field still determines
 the insertion point; existing declarations are not reordered.
 
-For constructor safety, the Maven goal resolves the project compile classpath (compile, provided, system, and
-transitive dependencies; not test- or runtime-only dependencies) and uses it with the JDK and the project's configured
-main and test source roots. Maven resolves the classpath before configuring or executing the goal, even when constructor
-generation is disabled: dependency resolution is declared per goal and cannot depend on a Mojo parameter. The goal
+Maven resolves test dependencies before the goal runs, even when constructor generation is disabled.
+Main sources use the compile classpath. For files under registered test roots the engine also resolves
+test and runtime dependencies and sibling test sources. Keep test roots inside the module base directory. The goal
 does not process sources in declared child modules during a parent project's run; each module uses its own classpath
 and source roots. The standalone engine uses the JDK and inferred source root unless supplied an explicit classpath.
 Classes whose superclass cannot be resolved, or whose implicit super-constructor call would be invalid (for example,
@@ -374,6 +392,8 @@ available at debug level; unexpected failures include diagnostic stack traces. S
 the summary.
 
 ## Development
+
+Run `./mvnw clean verify` to merge Surefire and Maven Invoker coverage into `target/jacoco.exec` and generate `target/site/jacoco/index.html`.
 
 The repository includes a Maven Wrapper. Build with JDK 25 and use the wrapper rather than requiring a separately
 installed Maven:

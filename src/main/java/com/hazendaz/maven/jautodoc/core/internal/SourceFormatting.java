@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -161,5 +161,48 @@ public final class SourceFormatting {
             }
         }
         return "\n";
+    }
+
+    /**
+     * Normalize leading whitespace at token boundaries, leaving text blocks and comment contents intact.
+     *
+     * @param source
+     *            original compilation unit
+     *
+     * @return source with normalized indentation
+     */
+    public String normalize(final String source) {
+        final var scanner = org.eclipse.jdt.core.ToolFactory.createScanner(true, false, false,
+                JavaCore.latestSupportedJavaVersion());
+        scanner.setSource(source.toCharArray());
+        final var result = new StringBuilder(source.length());
+        final int size = this.config.getIndentationSize();
+        int copied = 0;
+        try {
+            while (scanner.getNextToken() != org.eclipse.jdt.core.compiler.ITerminalSymbols.TokenNameEOF) {
+                final int token = scanner.getCurrentTokenStartPosition();
+                int start = token;
+                while (start > 0 && (source.charAt(start - 1) == ' ' || source.charAt(start - 1) == '\t')) {
+                    start--;
+                }
+                if (start == token || start > 0 && "\r\n".indexOf(source.charAt(start - 1)) < 0) {
+                    continue;
+                }
+                int width = 0;
+                for (int i = start; i < token; i++) {
+                    width += source.charAt(i) == '\t' ? size - width % size : 1;
+                }
+                result.append(source, copied, start);
+                if ("tabs".equals(this.config.getIndentation())) {
+                    result.append("\t".repeat(width / size));
+                    width %= size;
+                }
+                result.append(" ".repeat(width));
+                copied = token;
+            }
+        } catch (final org.eclipse.jdt.core.compiler.InvalidInputException ex) {
+            throw new IllegalArgumentException("Cannot normalize malformed Java input", ex);
+        }
+        return result.append(source, copied, source.length()).toString();
     }
 }

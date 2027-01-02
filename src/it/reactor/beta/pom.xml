@@ -4,7 +4,7 @@
     SPDX-License-Identifier: EPL-2.0
     See LICENSE file for details.
 
-    Copyright 2018-2026 hazendaz
+    Copyright 2018-2027 hazendaz
 
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0">
@@ -21,6 +21,7 @@
                 <groupId>com.github.hazendaz.maven</groupId>
                 <artifactId>jautodoc-maven-plugin</artifactId>
                 <configuration>
+                    <makeUtilityConstructorsPrivate>true</makeUtilityConstructorsPrivate>
                     <generateImplicitConstructors>true</generateImplicitConstructors>
                 </configuration>
             </plugin>

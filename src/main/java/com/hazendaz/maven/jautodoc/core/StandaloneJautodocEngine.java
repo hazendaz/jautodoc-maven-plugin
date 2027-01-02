@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core;
 
@@ -13,7 +13,6 @@ import com.hazendaz.maven.jautodoc.core.internal.SourceFormatting;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -37,7 +36,7 @@ import org.slf4j.LoggerFactory;
  * <p>
  * Processing order per file:
  * <ol>
- * <li>Read source as UTF-8 text.
+ * <li>Read source with the configured charset (UTF-8 by default).
  * <li>Remove duplicate comments and apply header logic ({@link DuplicateCommentProcessor}, {@link HeaderProcessor}).
  * <li>Apply Javadoc insertion/replacement ({@link JavaSourceProcessor}).
  * <li>Optionally run the Eclipse JDT formatter ({@link CodeFormatter}).
@@ -196,18 +195,23 @@ public final class StandaloneJautodocEngine {
                     } else {
                         failure = new AccessDeniedException(file.toString(), null, "Source file is not readable");
                     }
-                } else if (!Files.isWritable(file)) {
+                } else if (!this.config.isDryRun() && !Files.isWritable(file)) {
                     if (Files.notExists(file)) {
                         failure = new NoSuchFileException(file.toString(), null, "Source file does not exist");
                     } else {
                         readOnly++;
                     }
                 } else {
-                    final var original = Files.readString(file, StandardCharsets.UTF_8);
+                    logger.debug("Processing {}", file);
+                    final var original = Files.readString(file, this.config.getEncoding());
                     final var result = this.processSource(original, sourceProcessor, file);
 
                     if (!result.equals(original)) {
-                        Files.writeString(file, result, StandardCharsets.UTF_8);
+                        if (this.config.isDryRun()) {
+                            logger.info("Would update {}", file);
+                        } else {
+                            Files.writeString(file, result, this.config.getEncoding());
+                        }
                         modified++;
                     }
                     success++;
@@ -290,7 +294,7 @@ public final class StandaloneJautodocEngine {
             result = this.format(result);
         }
 
-        return result;
+        return this.config.isNormalizeIndentation() ? new SourceFormatting(this.config).normalize(result) : result;
     }
 
     /**
@@ -309,8 +313,8 @@ public final class StandaloneJautodocEngine {
                         javaVersion, "org.eclipse.jdt.core.compiler.codegen.targetPlatform", javaVersion));
         new SourceFormatting(this.config).configure(options);
         final var formatter = ToolFactory.createCodeFormatter(options);
-        final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT, source, 0, source.length(), 0,
-                SourceFormatting.lineSeparator(source));
+        final var edit = formatter.format(CodeFormatter.K_COMPILATION_UNIT | CodeFormatter.F_INCLUDE_COMMENTS, source,
+                0, source.length(), 0, SourceFormatting.lineSeparator(source));
         if (edit == null) {
             throw new IllegalStateException("Eclipse formatter could not format the source");
         }

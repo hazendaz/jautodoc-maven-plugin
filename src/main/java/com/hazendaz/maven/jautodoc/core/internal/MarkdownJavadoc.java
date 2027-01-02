@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -130,7 +130,7 @@ final class MarkdownJavadoc {
             }
 
             final var firstNonWhitespace = MarkdownJavadoc.firstNonWhitespace(line);
-            if (firstNonWhitespace < line.length() && line.startsWith("///", firstNonWhitespace)) {
+            if (line.startsWith("///", firstNonWhitespace)) {
                 commentStart = previous.start();
                 if (commentEnd < 0) {
                     commentEnd = previous.end();
@@ -524,7 +524,7 @@ final class MarkdownJavadoc {
      */
     private static String content(final String line) {
         final var start = MarkdownJavadoc.firstNonWhitespace(line);
-        if (start >= line.length() || !line.startsWith("///", start)) {
+        if (!line.startsWith("///", start)) {
             return "";
         }
         var contentStart = start + 3;
@@ -602,7 +602,7 @@ final class MarkdownJavadoc {
             while (length < text.length() && text.charAt(length) == character) {
                 length++;
             }
-            return length >= 3 ? new Fence(character, length) : null;
+            return new Fence(character, length);
         }
         return null;
     }
@@ -791,16 +791,11 @@ final class MarkdownJavadoc {
      * @return the previous line
      */
     private static PreviousLine previousLine(final String source, final int lineStart) {
-        if (lineStart <= 0) {
-            return null;
-        }
         var end = lineStart - 1;
         if (source.charAt(end) == '\n' && end > 0 && source.charAt(end - 1) == '\r') {
             end--;
         }
-        if (source.charAt(end) == '\n' || source.charAt(end) == '\r') {
-            end--;
-        }
+        end--;
         if (end < 0) {
             return null;
         }

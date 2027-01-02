@@ -2,13 +2,16 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core;
 
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
 /**
- * Immutable configuration for the standalone Jautodoc engine. All properties mirror Eclipse JAutodoc's preferences to
- * maintain full compatibility.
+ * Processing options for the standalone JAutodoc engine.
  */
 public final class JautodocConfiguration {
 
@@ -110,6 +113,19 @@ public final class JautodocConfiguration {
 
     /** Java language level of the project being processed. */
     private int javaLanguageLevel = 21;
+
+    /** Whether eligible utility constructors may be made private. */
+    private boolean makeUtilityConstructorsPrivate;
+    /** Whether to normalize leading indentation. */
+    private boolean normalizeIndentation;
+    /** Whether to report pending changes without writing. */
+    private boolean dryRun;
+    /** The source character set. */
+    private Charset encoding = StandardCharsets.UTF_8;
+    /** Annotation names that suppress documentation for a subtree. */
+    private List<String> excludedAnnotations = List.of("Generated");
+    /** Additional binding paths for test sources. */
+    private List<String> testClasspath = List.of();
 
     /**
      * Instantiates a new jautodoc configuration.
@@ -679,5 +695,119 @@ public final class JautodocConfiguration {
             throw new IllegalArgumentException("javaLanguageLevel must be greater than zero: " + javaLanguageLevel);
         }
         this.javaLanguageLevel = javaLanguageLevel;
+    }
+
+    /**
+     * Returns the utility constructor access policy.
+     *
+     * @return whether eligible utility constructors may be made private
+     */
+    public boolean isMakeUtilityConstructorsPrivate() {
+        return this.makeUtilityConstructorsPrivate;
+    }
+
+    /**
+     * Sets the utility constructor access policy.
+     *
+     * @param value
+     *            whether eligible utility constructors may be made private
+     */
+    public void setMakeUtilityConstructorsPrivate(final boolean value) {
+        this.makeUtilityConstructorsPrivate = value;
+    }
+
+    /**
+     * Returns the indentation normalization setting.
+     *
+     * @return whether to normalize leading indentation
+     */
+    public boolean isNormalizeIndentation() {
+        return this.normalizeIndentation;
+    }
+
+    /**
+     * Sets the indentation normalization setting.
+     *
+     * @param value
+     *            whether to normalize leading indentation
+     */
+    public void setNormalizeIndentation(final boolean value) {
+        this.normalizeIndentation = value;
+    }
+
+    /**
+     * Returns the preview mode.
+     *
+     * @return whether to report pending changes without writing
+     */
+    public boolean isDryRun() {
+        return this.dryRun;
+    }
+
+    /**
+     * Sets the preview mode.
+     *
+     * @param value
+     *            whether to report pending changes without writing
+     */
+    public void setDryRun(final boolean value) {
+        this.dryRun = value;
+    }
+
+    /**
+     * Returns the source encoding.
+     *
+     * @return the source character set
+     */
+    public Charset getEncoding() {
+        return this.encoding;
+    }
+
+    /**
+     * Sets the source encoding.
+     *
+     * @param name
+     *            the source charset name
+     */
+    public void setEncoding(final String name) {
+        this.encoding = Charset.forName(name);
+    }
+
+    /**
+     * Returns the annotation exclusion list.
+     *
+     * @return annotation names that suppress documentation for a subtree
+     */
+    public List<String> getExcludedAnnotations() {
+        return this.excludedAnnotations;
+    }
+
+    /**
+     * Sets the annotation exclusion list.
+     *
+     * @param names
+     *            annotation names that suppress documentation for a subtree
+     */
+    public void setExcludedAnnotations(final List<String> names) {
+        this.excludedAnnotations = List.copyOf(names);
+    }
+
+    /**
+     * Returns the test classpath.
+     *
+     * @return additional binding paths for test sources
+     */
+    public List<String> getTestClasspath() {
+        return this.testClasspath;
+    }
+
+    /**
+     * Sets the test classpath.
+     *
+     * @param paths
+     *            additional binding paths for test sources
+     */
+    public void setTestClasspath(final List<String> paths) {
+        this.testClasspath = List.copyOf(paths);
     }
 }

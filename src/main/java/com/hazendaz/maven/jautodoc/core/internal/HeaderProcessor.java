@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc.core.internal;
 
@@ -64,7 +64,7 @@ public final class HeaderProcessor {
      * @return the source with the header applied
      */
     public static String process(final String source, final JautodocConfiguration config, final String filename) {
-        if (!config.isAddHeader() || config.getHeaderText() == null || config.getHeaderText().isBlank()) {
+        if (!config.isAddHeader() || config.getHeaderText().isBlank()) {
             return source;
         }
 
@@ -83,17 +83,7 @@ public final class HeaderProcessor {
             // Replace existing header, stripping any leading blank lines between it and the rest
             final var remainder = source.substring(existingEnd);
             // Strip only the immediately following newline(s) so we can re-add one
-            var skip = 0;
-            if ((skip < remainder.length() && remainder.charAt(skip) == '\n')
-                    || (skip < remainder.length() && remainder.charAt(skip) == '\r')) {
-                if (remainder.charAt(skip) == '\r' && skip + 1 < remainder.length()
-                        && remainder.charAt(skip + 1) == '\n') {
-                    skip += 2;
-                } else {
-                    skip++;
-                }
-            }
-            return newHeader + lineSeparator + remainder.substring(skip);
+            return newHeader + lineSeparator + remainder.replaceFirst("^\\r\\n?|^\\n", "");
         }
 
         // No existing header - prepend
