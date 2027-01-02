@@ -8,11 +8,20 @@ package test;
 
 // Do not javadoc this class as used for testing
 
+/**
+ * The Class SkipSample.
+ */
 public class SkipSample {
 
+    /**
+     * Instantiates a new skip sample.
+     */
     public SkipSample() {
     }
 
+    /**
+     * Do work.
+     */
     void doWork() {
     }
 

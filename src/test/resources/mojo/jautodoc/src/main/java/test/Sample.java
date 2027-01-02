@@ -8,13 +8,23 @@ package test;
 
 // Do not javadoc this class as used for testing
 
+/**
+ * The Class Sample.
+ */
 public class Sample {
 
+    /** The value. */
     private String value;
 
+    /**
+     * Instantiates a new sample.
+     */
     public Sample() {
     }
 
+    /**
+     * Do work.
+     */
     void doWork() {
     }
 

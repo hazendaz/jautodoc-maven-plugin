@@ -6,7 +6,13 @@
  */
 package example;
 
+/**
+ * The Class Skipped.
+ */
 public class Skipped {
 
+    /**
+     * Instantiates a new skipped.
+     */
     public Skipped() {
     }}

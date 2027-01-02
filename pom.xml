@@ -4,7 +4,7 @@
     SPDX-License-Identifier: EPL-2.0
     See LICENSE file for details.
 
-    Copyright 2018-2026 hazendaz
+    Copyright 2018-2027 hazendaz
 
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -68,7 +68,7 @@
         <java.test.release.version>25</java.test.release.version>
 
         <!-- Jacoco minimum code coverage -->
-        <jacoco.minimum.coverage>0.69</jacoco.minimum.coverage>
+        <jacoco.minimum.coverage>0.86</jacoco.minimum.coverage>
 
         <!-- Dependencies -->
         <commons-logging.version>1.4.0</commons-logging.version>

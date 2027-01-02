@@ -6,11 +6,20 @@
  */
 package example;
 
+/**
+ * The Class Beta.
+ */
 public final class Beta {
 
+    /**
+     * Instantiates a new beta.
+     */
     private Beta() {
         // Do not allow 'public' instantiation.
     }
 
+    /**
+     * Do beta.
+     */
     public static void doBeta() {}
 }

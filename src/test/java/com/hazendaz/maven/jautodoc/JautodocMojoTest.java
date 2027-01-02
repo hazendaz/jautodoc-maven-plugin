@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: EPL-2.0
  * See LICENSE file for details.
  *
- * Copyright 2018-2026 hazendaz
+ * Copyright 2018-2027 hazendaz
  */
 package com.hazendaz.maven.jautodoc;
 
@@ -1421,5 +1421,53 @@ class JautodocMojoTest {
         final Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);
         field.set(target, value);
+    }
+
+    /**
+     * Handles absent project and non directory inputs.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    @MojoParameter(name = "generateImplicitConstructors", value = "true")
+    void handlesAbsentProjectAndNonDirectoryInputs(final JautodocMojo mojo) throws Exception {
+        setField(mojo, "project", null);
+        setField(mojo, "basedir", null);
+        mojo.execute();
+        final var source = tempDir.resolve("Example.java");
+        setField(mojo, "basedir", source.toFile());
+        mojo.execute();
+        Assertions.assertFalse(Files.exists(source));
+        Files.writeString(source, "class Example {}");
+        mojo.execute();
+        Assertions.assertEquals("class Example {}", Files.readString(source));
+        Assertions.assertEquals(List.of(source.toFile()), mojo.addCollectionFiles(tempDir.toFile()));
+    }
+
+    /**
+     * Excludes only nested modules including explicit pom paths.
+     *
+     * @param mojo
+     *            the mojo
+     *
+     * @throws Exception
+     *             the exception
+     */
+    @Test
+    @InjectMojo(goal = "jautodoc")
+    void excludesOnlyNestedModulesIncludingExplicitPomPaths(final JautodocMojo mojo) throws Exception {
+        final var child = Files.createDirectory(tempDir.resolve("child"));
+        Files.createFile(child.resolve("custom.xml"));
+        Files.createFile(child.resolve("Child.java"));
+        final var parent = Files.createFile(tempDir.resolve("Parent.java"));
+        final var project = Mockito.mock(MavenProject.class);
+        Mockito.when(project.getModules()).thenReturn(List.of(".", "../sibling", "child/custom.xml"));
+        setField(mojo, "project", project);
+        Assertions.assertEquals(List.of(parent.toFile()), mojo.addCollectionFiles(tempDir.toFile()));
     }
 }
